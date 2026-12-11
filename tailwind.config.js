@@ -9,37 +9,40 @@ export default {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#2563EB',
-          dark: '#1D4ED8',
-          light: '#3B82F6',
+          DEFAULT: '#4F8CFF',
+          dark: '#2563EB',
+          light: '#76B4FF',
+          hover: '#3B7AFA',
         },
         cyber: {
-          bg: '#0F172A',
+          // Dark Theme (Security Operations Refined Palette)
+          bg: '#0B1020',
+          surface: '#111A2E',
+          surfaceSecondary: '#172238',
+          border: '#27354D',
+          text: '#F5F7FC',
+          textSecondary: '#A7B3C8',
+
+          // Light Theme
           bgLight: '#F8FAFC',
-          card: '#1E293B',
-          cardLight: '#FFFFFF',
-          success: '#10B981',
-          warning: '#F59E0B',
-          danger: '#EF4444',
-          text: '#F8FAFC',
-          textMuted: '#94A3B8',
-          textLight: '#1E293B',
-          textMutedLight: '#64748B',
+          surfaceLight: '#FFFFFF',
+          surfaceSecondaryLight: '#F1F5F9',
+          borderLight: '#E2E8F0',
+          textLight: '#0F172A',
+          textSecondaryLight: '#475569',
+
+          // Status Tokens
+          success: '#34D399',
+          warning: '#FBBF24',
+          danger: '#F87171',
         }
       },
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['JetBrains Mono', 'Fira Code', 'Courier New', 'monospace'],
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'float': 'float 6s ease-in-out infinite',
-        'spin-slow': 'spin 12s linear infinite',
-      },
-      keyframes: {
-        float: {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-10px)' },
-        }
       }
     },
   },

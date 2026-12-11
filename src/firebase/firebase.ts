@@ -87,8 +87,8 @@ export const db = getFirestore(app);
 
 export const functions = getFunctions(app, "us-central1");
 
-// Environment-aware Emulator Connection
-if (import.meta.env.DEV) {
+// Environment-aware Emulator Connection (only when explicitly requested)
+if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === "true") {
     connectFunctionsEmulator(functions, "127.0.0.1", 5001);
     console.info("Connected Firebase Functions client to local emulator (127.0.0.1:5001)");
 }

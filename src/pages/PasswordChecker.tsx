@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Key, Eye, EyeOff,
-  Copy, Check, X, Sparkles, Lock, Clock
+  Key, Eye, EyeOff, Copy, RefreshCw, Lock, Sparkles
 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
 import { StepProgressScanner } from '../components/common/StepProgressScanner';
-import { aiService } from '../services/ai/aiService';
+import { analyzePasswordHealth } from '../services/securityEngine/passwordAnalyzer';
+import { generateSecurePassword } from '../services/securityEngine/passwordGenerator';
+import type { SecurityAuditResult } from '../services/securityEngine/types';
+import { SecurityResultCard } from '../components/common/SecurityResultCard';
 
 export const PasswordChecker: React.FC = () => {
   const [password, setPassword] = useState('');
@@ -16,130 +18,41 @@ export const PasswordChecker: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [suggestions, setSuggestions] = useState<Array<{ password: string; explanation: string }>>([]);
-  const [aiResult, setAiResult] = useState<any>(null);
+  const [result, setResult] = useState<SecurityAuditResult | null>(null);
+
   const { showToast } = useToast();
   const { addScan } = useSecurity();
 
-  // Evaluation States
-  const [metrics, setMetrics] = useState({
-    length: false,
-    upper: false,
-    lower: false,
-    number: false,
-    special: false,
-    noRepeats: false,
-    noCommonWords: false,
-    score: 0,
-    timeToCrack: 'Instant',
-    strength: 'Weak' as 'Weak' | 'Medium' | 'Strong' | 'Very Strong'
-  });
-
-  const checkPassword = (pwd: string) => {
-    if (!pwd) {
-      setMetrics({
-        length: false,
-        upper: false,
-        lower: false,
-        number: false,
-        special: false,
-        noRepeats: false,
-        noCommonWords: false,
-        score: 0,
-        timeToCrack: 'Instant',
-        strength: 'Weak'
-      });
-      return;
-    }
-
-    const length = pwd.length >= 12;
-    const upper = /[A-Z]/.test(pwd);
-    const lower = /[a-z]/.test(pwd);
-    const number = /[0-9]/.test(pwd);
-    const special = /[^A-Za-z0-9]/.test(pwd);
-
-    // Repeated pattern check
-    const repeats = /(.)\1{3,}/.test(pwd) || (pwd.length >= 6 && pwd.substring(0, pwd.length / 2) === pwd.substring(pwd.length / 2));
-    const noRepeats = !repeats;
-
-    // Common words list
-    const commonWords = ['password', '123456', 'admin', 'qwerty', 'security', 'sijan', 'cybershield', 'welcome', 'letmein'];
-    const noCommonWords = !commonWords.some(w => pwd.toLowerCase().includes(w));
-
-    // Calculate score
-    let score = 0;
-    if (pwd.length > 0) score += Math.min(pwd.length * 4, 30);
-    if (upper) score += 10;
-    if (lower) score += 10;
-    if (number) score += 15;
-    if (special) score += 15;
-    if (noRepeats) score += 10;
-    if (noCommonWords) score += 10;
-
-    // Time to crack calculations
-    let timeToCrack = 'Instant';
-    let strength: 'Weak' | 'Medium' | 'Strong' | 'Very Strong' = 'Weak';
-
-    if (score >= 90) {
-      timeToCrack = '400,000+ Years';
-      strength = 'Very Strong';
-    } else if (score >= 70) {
-      timeToCrack = '8 Years';
-      strength = 'Strong';
-    } else if (score >= 45) {
-      timeToCrack = '3 Weeks';
-      strength = 'Medium';
-    } else if (pwd.length > 0) {
-      timeToCrack = 'Seconds';
-      strength = 'Weak';
-    }
-
-    setMetrics({
-      length,
-      upper,
-      lower,
-      number,
-      special,
-      noRepeats,
-      noCommonWords,
-      score,
-      timeToCrack,
-      strength
-    });
-  };
-
-  useEffect(() => {
-    checkPassword(password);
-    setShowResults(false);
-  }, [password]);
-
-  const generateRandomPassword = (length = 16) => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=[]{}|;:,.<>?';
-    let result = '';
-    const array = new Uint32Array(length);
-    window.crypto.getRandomValues(array);
-    for (let i = 0; i < length; i++) {
-      result += chars[array[i] % chars.length];
-    }
-    return result;
-  };
-
+  // Generate strong random suggestions using cryptographically secure PRNG
   const generateSuggestions = () => {
-    const newSuggestions = Array.from({ length: 4 }).map(() => ({
-      password: generateRandomPassword(16),
-      explanation: "Cryptographically random high-entropy passphrase."
-    }));
-    setSuggestions(newSuggestions);
+    const list = [
+      {
+        password: generateSecurePassword({
+          length: 16,
+          includeUppercase: true,
+          includeLowercase: true,
+          includeNumbers: true,
+          includeSymbols: true,
+          excludeAmbiguous: true
+        }),
+        explanation: '16-character high-entropy alphanumeric passphrase with symbols'
+      },
+      {
+        password: generateSecurePassword({
+          length: 20,
+          includeUppercase: true,
+          includeLowercase: true,
+          includeNumbers: true,
+          includeSymbols: false,
+          excludeAmbiguous: true
+        }),
+        explanation: '20-character high-entropy alphanumeric passphrase (easy to type)'
+      }
+    ];
+    setSuggestions(list);
   };
 
-  useEffect(() => {
-    if (metrics.strength === 'Weak' || metrics.strength === 'Medium') {
-      generateSuggestions();
-    } else {
-      setSuggestions([]);
-    }
-  }, [metrics.strength]);
-
-  const handleAnalyze = async () => {
+  const handleAnalyze = () => {
     if (!password.trim()) {
       showToast('Input Required', 'Please enter a password to evaluate.', 'warning');
       return;
@@ -148,42 +61,39 @@ export const PasswordChecker: React.FC = () => {
     setTempPassword(password);
     setIsAnalyzing(true);
     setShowResults(false);
-
-    try {
-      // Send only derived characteristics to protect privacy
-      const derivedSummary = {
-        length: password.length,
-        hasUppercase: metrics.upper,
-        hasLowercase: metrics.lower,
-        hasNumbers: metrics.number,
-        hasSymbols: metrics.special,
-        score: metrics.score,
-        strength: metrics.strength,
-        noRepeats: metrics.noRepeats,
-        noCommonWords: metrics.noCommonWords
-      };
-
-      const aiResponse = await aiService.explainPassword(derivedSummary);
-      setAiResult(aiResponse);
-    } catch (err: any) {
-      console.error("AI password assessment failed:", err);
-    }
   };
 
   const handleScanComplete = () => {
+    const auditResult = analyzePasswordHealth(tempPassword);
+    setResult(auditResult);
     setIsAnalyzing(false);
     setShowResults(true);
 
-    let riskLevel: 'Safe' | 'Suspicious' | 'Danger' = 'Safe';
-    if (metrics.strength === 'Weak') riskLevel = 'Danger';
-    else if (metrics.strength === 'Medium') riskLevel = 'Suspicious';
+    let contextRiskLevel: 'Safe' | 'Suspicious' | 'Danger' = 'Safe';
+    if (auditResult.riskLevel === 'High risk' || auditResult.riskLevel === 'Confirmed malicious') {
+      contextRiskLevel = 'Danger';
+    } else if (auditResult.riskLevel === 'Suspicious') {
+      contextRiskLevel = 'Suspicious';
+    }
 
-    const maskedPwd = tempPassword.length > 3
-      ? `${tempPassword.substring(0, 1)}***${tempPassword.substring(tempPassword.length - 1)}`
-      : '***';
+    // Masked password preview for security history
+    const maskedTarget = `${tempPassword.length}-char password (${tempPassword[0]}***${tempPassword[tempPassword.length - 1]})`;
 
-    addScan('password', maskedPwd, `${metrics.strength} (${metrics.score}%)`, 100 - metrics.score, riskLevel);
-    showToast('Analysis Completed', 'Credential complexity verified locally.', 'success');
+    addScan(
+      'password',
+      maskedTarget,
+      `${auditResult.riskLevel} (${100 - auditResult.riskScore}% Strength)`,
+      auditResult.riskScore,
+      contextRiskLevel
+    );
+
+    if (auditResult.riskScore >= 40) {
+      generateSuggestions();
+    } else {
+      setSuggestions([]);
+    }
+
+    showToast('Analysis Completed', 'Credential complexity and entropy evaluated locally.', 'success');
   };
 
   const handleCopy = (val: string) => {
@@ -191,195 +101,118 @@ export const PasswordChecker: React.FC = () => {
     showToast('Copied to Clipboard', 'Passphrase copied to clipboard.', 'success');
   };
 
-  const getStrengthStyles = (strength: string) => {
-    switch (strength) {
-      case 'Very Strong':
-        return { color: 'text-emerald-700 dark:text-emerald-400', bar: 'bg-emerald-500' };
-      case 'Strong':
-        return { color: 'text-blue-700 dark:text-blue-400', bar: 'bg-blue-500' };
-      case 'Medium':
-        return { color: 'text-amber-700 dark:text-amber-400', bar: 'bg-amber-500' };
-      default:
-        return { color: 'text-rose-700 dark:text-rose-400', bar: 'bg-rose-500' };
-    }
-  };
+  useEffect(() => {
+    setShowResults(false);
+  }, [password]);
 
   return (
     <div className="max-w-5xl mx-auto space-y-8 py-4 text-left">
       {/* HEADER */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-6 space-y-1.5">
+      <div className="border-b border-slate-200 dark:border-[#27354D] pb-6 space-y-1.5">
         <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-700 dark:text-amber-300 text-xs font-semibold">
           <Key className="h-3.5 w-3.5" />
-          <span>Credential Health Inspector</span>
+          <span>Local Entropy Auditor</span>
         </div>
-        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-[#F5F7FC] tracking-tight">
           Password Health Checker
         </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
-          Evaluate password complexity, brute-force resistance, and entropy bits locally. Passwords never leave your device.
+        <p className="text-sm text-slate-600 dark:text-[#A7B3C8] max-w-2xl leading-relaxed">
+          Evaluate password complexity, character diversity, dictionary vulnerability, and estimated resistance to offline brute-force attacks entirely within your browser.
         </p>
       </div>
 
-      {/* PRIVACY BADGE */}
-      <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/30 flex items-start gap-3">
+      {/* PRIVACY WARNING */}
+      <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/70 dark:bg-blue-950/30 flex items-start gap-3">
         <Lock className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-        <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <strong className="text-slate-900 dark:text-white">Local Verification Guarantee:</strong> Your password is evaluated locally using browser cryptographic APIs. Cleartext is never transmitted across the network or stored in databases.
+        <div className="text-xs text-slate-700 dark:text-[#A7B3C8] leading-relaxed">
+          <strong className="text-slate-900 dark:text-[#F5F7FC]">Zero-Transit Security:</strong> Passwords are never sent across the network, stored in databases, or logged in analytics. All entropy calculations run in local browser memory.
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* INPUT & RESULTS (7 cols) */}
+        {/* INPUT PANEL (7 cols) */}
         <div className="lg:col-span-7 space-y-6">
-          {isAnalyzing ? (
-            <StepProgressScanner onComplete={handleScanComplete} />
-          ) : (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-4">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Enter Password to Evaluate
-              </h2>
+          <div className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#27354D] rounded-2xl p-6 shadow-sm space-y-4">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5F7FC]">
+              Credential to Evaluate
+            </h2>
 
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleAnalyze()}
-                  placeholder="Type a password to test..."
-                  className="w-full pl-4 pr-12 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono tracking-wider transition-all placeholder-slate-400 dark:placeholder-slate-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                >
-                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                </button>
-              </div>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAnalyze()}
+                placeholder="Enter password to test (e.g. MySecurePass123!)..."
+                className="w-full pl-4 pr-11 py-3 rounded-xl border border-slate-300 dark:border-[#27354D] bg-white dark:bg-[#172238] text-slate-900 dark:text-[#F5F7FC] text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+
+            <div className="flex justify-between items-center pt-1">
+              <span className="text-xs text-slate-500 dark:text-[#A7B3C8]">
+                Length: <strong className="font-mono text-slate-700 dark:text-[#F5F7FC]">{password.length}</strong> chars
+              </span>
 
               <div className="flex gap-2">
+                {password && (
+                  <button
+                    onClick={() => {
+                      setPassword('');
+                      setResult(null);
+                      setShowResults(false);
+                      setSuggestions([]);
+                    }}
+                    className="px-3 py-2 border border-slate-200 dark:border-[#27354D] hover:bg-slate-50 dark:hover:bg-[#172238] text-slate-600 dark:text-[#A7B3C8] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
                 <button
                   onClick={handleAnalyze}
                   disabled={isAnalyzing || !password.trim()}
-                  className="flex-1 py-2.5 bg-primary hover:bg-primary-dark disabled:bg-primary/50 text-white text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5"
+                  className="px-6 py-2.5 bg-primary hover:bg-primary-hover disabled:bg-primary/50 text-white text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center gap-2 cursor-pointer"
                 >
-                  Analyze Complexity
+                  {isAnalyzing ? 'Evaluating...' : 'Check Strength'}
                 </button>
               </div>
             </div>
-          )}
+          </div>
 
-          {/* CHECKLIST & METRICS */}
-          <AnimatePresence>
-            {showResults && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-5"
-              >
-                {/* Score & Time to crack */}
-                <div className="grid grid-cols-2 gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Complexity Score
-                    </span>
-                    <p className={`text-xl font-bold ${getStrengthStyles(metrics.strength).color}`}>
-                      {metrics.strength} ({metrics.score}/100)
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Estimated Crack Time
-                    </span>
-                    <p className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Clock className="h-4 w-4 text-slate-400" />
-                      <span>{metrics.timeToCrack}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* Progress bar */}
-                <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${getStrengthStyles(metrics.strength).bar}`}
-                    style={{ width: `${metrics.score}%` }}
-                  />
-                </div>
-
-                {/* Checklist */}
-                <div className="space-y-2.5 pt-1">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Security Requirements
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {[
-                      { check: metrics.length, label: "Minimum 12 characters" },
-                      { check: metrics.upper, label: "Uppercase letters (A-Z)" },
-                      { check: metrics.lower, label: "Lowercase letters (a-z)" },
-                      { check: metrics.number, label: "Numbers (0-9)" },
-                      { check: metrics.special, label: "Special characters (!@#$)" },
-                      { check: metrics.noRepeats, label: "No repeated patterns" },
-                      { check: metrics.noCommonWords, label: "No dictionary words" }
-                    ].map((item, idx) => (
-                      <div key={idx} className="flex items-center gap-2 text-xs">
-                        {item.check ? (
-                          <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        ) : (
-                          <X className="h-4 w-4 text-slate-400 shrink-0" />
-                        )}
-                        <span className={item.check ? 'text-slate-800 dark:text-slate-200 font-medium' : 'text-slate-500 dark:text-slate-500'}>
-                          {item.label}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* SIDEBAR: SUGGESTIONS & AI ANALYSIS (5 cols) */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* AI Analysis (if ready) */}
-          {aiResult && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-3">
+          {/* SUGGESTIONS SECTION (WHEN PASSWORD IS WEAK OR MODERATE) */}
+          {suggestions.length > 0 && (
+            <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
-                  ShieldAI Entropy Summary
+                  Recommended Cryptographic Replacements
                 </h3>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                {aiResult.explanation}
-              </p>
-            </div>
-          )}
-
-          {/* Strong Alternatives */}
-          {suggestions.length > 0 && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-3">
-              <div className="space-y-1">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Cryptographic Alternatives
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Strong randomly generated replacements:
-                </p>
-              </div>
-
               <div className="space-y-2">
-                {suggestions.map((item, idx) => (
-                  <div key={idx} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs text-slate-800 dark:text-slate-200 truncate">
-                      {item.password}
-                    </span>
+                {suggestions.map((sug, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3.5 rounded-xl border bg-white dark:bg-[#111A2E] border-slate-200 dark:border-[#27354D] flex items-center justify-between gap-3 shadow-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono text-xs font-bold text-slate-900 dark:text-[#F5F7FC] truncate select-all">
+                        {sug.password}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-[#A7B3C8] mt-0.5 truncate">
+                        {sug.explanation}
+                      </p>
+                    </div>
                     <button
-                      onClick={() => handleCopy(item.password)}
-                      aria-label="Copy password to clipboard"
-                      className="p-1.5 text-slate-500 hover:text-primary rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0"
+                      onClick={() => handleCopy(sug.password)}
+                      className="p-2 border border-slate-200 dark:border-[#27354D] hover:bg-slate-50 dark:hover:bg-[#172238] text-slate-700 dark:text-[#F5F7FC] rounded-lg transition-colors shrink-0 cursor-pointer"
+                      title="Copy Passphrase"
                     >
                       <Copy className="h-3.5 w-3.5" />
                     </button>
@@ -388,6 +221,46 @@ export const PasswordChecker: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
+
+        {/* RESULTS PANEL (5 cols) */}
+        <div className="lg:col-span-5">
+          <AnimatePresence mode="wait">
+            {isAnalyzing && (
+              <StepProgressScanner onComplete={handleScanComplete} />
+            )}
+
+            {!isAnalyzing && !showResults && (
+              <motion.div
+                key="empty"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="bg-white dark:bg-[#111A2E] border border-dashed border-slate-200 dark:border-[#27354D] rounded-2xl p-8 text-center space-y-3 py-16"
+              >
+                <div className="p-3.5 bg-slate-100 dark:bg-[#172238] rounded-full w-fit mx-auto text-slate-400">
+                  <Key className="h-7 w-7" />
+                </div>
+                <h3 className="font-bold text-sm text-slate-800 dark:text-[#F5F7FC]">
+                  Awaiting Credential
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-[#A7B3C8] max-w-xs mx-auto leading-relaxed">
+                  Enter a password to calculate information entropy bits and estimate brute-force resistance.
+                </p>
+              </motion.div>
+            )}
+
+            {!isAnalyzing && showResults && result && (
+              <motion.div
+                key="results"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+              >
+                <SecurityResultCard result={result} />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

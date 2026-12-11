@@ -1,14 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Key, Copy, RefreshCw, Lock, Sliders
+  Key, Copy, RefreshCw, Lock, Sliders, Check
 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
-import { useSecurity } from '../context/SecurityContext';
+import { generateSecurePassword } from '../services/securityEngine/passwordGenerator';
 
-interface GeneratedPassword {
+interface GeneratedItem {
   value: string;
-  strength: 'Weak' | 'Medium' | 'Strong' | 'Very Strong';
-  score: number;
+  copied: boolean;
 }
 
 export const PasswordGenerator: React.FC = () => {
@@ -17,69 +16,10 @@ export const PasswordGenerator: React.FC = () => {
   const [includeLower, setIncludeLower] = useState(true);
   const [includeNumbers, setIncludeNumbers] = useState(true);
   const [includeSymbols, setIncludeSymbols] = useState(true);
-  const [excludeSimilar, setExcludeSimilar] = useState(false);
-  const [passwords, setPasswords] = useState<GeneratedPassword[]>([]);
+  const [excludeAmbiguous, setExcludeAmbiguous] = useState(true);
+  const [passwords, setPasswords] = useState<GeneratedItem[]>([]);
 
   const { showToast } = useToast();
-  const { addScan } = useSecurity();
-
-  const evaluateStrength = (pwd: string): { strength: GeneratedPassword['strength']; score: number } => {
-    let score = 0;
-    const len = pwd.length;
-
-    // Length contribution
-    score += Math.min(len * 3, 40);
-
-    // Character set contributions
-    if (/[A-Z]/.test(pwd)) score += 15;
-    if (/[a-z]/.test(pwd)) score += 15;
-    if (/[0-9]/.test(pwd)) score += 15;
-    if (/[^A-Za-z0-9]/.test(pwd)) score += 15;
-
-    let strength: GeneratedPassword['strength'] = 'Weak';
-    if (score >= 85) {
-      strength = 'Very Strong';
-    } else if (score >= 65) {
-      strength = 'Strong';
-    } else if (score >= 40) {
-      strength = 'Medium';
-    }
-
-    return { strength, score };
-  };
-
-  const generateSinglePassword = (): string => {
-    let charset = '';
-    let upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    let lower = 'abcdefghijklmnopqrstuvwxyz';
-    let nums = '0123456789';
-    let syms = '!@#$%^&*()_+-=[]{}|;:,.<>?';
-
-    if (excludeSimilar) {
-      const similar = /[il1Lo0O8B]/g;
-      upper = upper.replace(similar, '');
-      lower = lower.replace(similar, '');
-      nums = nums.replace(similar, '');
-      syms = syms.replace(similar, '');
-    }
-
-    if (includeUpper) charset += upper;
-    if (includeLower) charset += lower;
-    if (includeNumbers) charset += nums;
-    if (includeSymbols) charset += syms;
-
-    if (!charset) {
-      return '';
-    }
-
-    let result = '';
-    const array = new Uint32Array(length);
-    window.crypto.getRandomValues(array);
-    for (let i = 0; i < length; i++) {
-      result += charset[array[i] % charset.length];
-    }
-    return result;
-  };
 
   const handleGenerate = (silent = false) => {
     if (!includeUpper && !includeLower && !includeNumbers && !includeSymbols) {
@@ -87,197 +27,167 @@ export const PasswordGenerator: React.FC = () => {
       return;
     }
 
-    const list: GeneratedPassword[] = [];
+    const list: GeneratedItem[] = [];
     for (let i = 0; i < 5; i++) {
-      const val = generateSinglePassword();
-      const evalInfo = evaluateStrength(val);
-      list.push({
-        value: val,
-        ...evalInfo
+      const val = generateSecurePassword({
+        length,
+        includeUppercase: includeUpper,
+        includeLowercase: includeLower,
+        includeNumbers,
+        includeSymbols,
+        excludeAmbiguous
       });
+      list.push({ value: val, copied: false });
     }
 
     setPasswords(list);
-
     if (!silent) {
-      const avgScore = Math.round(list.reduce((acc, curr) => acc + curr.score, 0) / list.length);
-      const minStrength = list.some(p => p.strength === 'Weak')
-        ? 'Danger'
-        : list.some(p => p.strength === 'Medium')
-          ? 'Suspicious'
-          : 'Safe';
-
-      addScan(
-        'generator',
-        `Generated 5x passwords (${length} chars)`,
-        `Average Score: ${avgScore}/100`,
-        100 - avgScore,
-        minStrength
-      );
-      showToast('Passwords Generated', '5 secure passwords created client-side.', 'success');
+      showToast('Generated', 'Cryptographically secure passwords generated via Web Crypto PRNG.', 'success');
     }
   };
 
   useEffect(() => {
     handleGenerate(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [length, includeUpper, includeLower, includeNumbers, includeSymbols, excludeSimilar]);
+  }, [length, includeUpper, includeLower, includeNumbers, includeSymbols, excludeAmbiguous]);
 
-  const handleRegenerateIndex = (idx: number) => {
-    const newVal = generateSinglePassword();
-    const evalInfo = evaluateStrength(newVal);
-    const updated = [...passwords];
-    updated[idx] = {
-      value: newVal,
-      ...evalInfo
-    };
-    setPasswords(updated);
-    showToast('Regenerated', `Password #${idx + 1} regenerated.`, 'success');
-  };
-
-  const handleCopy = (val: string) => {
+  const handleCopy = (index: number, val: string) => {
     navigator.clipboard.writeText(val);
-    showToast('Copied to Clipboard', 'Secure password copied to clipboard.', 'success');
-  };
-
-  const getStrengthBadge = (strength: GeneratedPassword['strength']) => {
-    switch (strength) {
-      case 'Very Strong':
-        return 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800';
-      case 'Strong':
-        return 'text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800';
-      case 'Medium':
-        return 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800';
-      default:
-        return 'text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800';
-    }
+    setPasswords(prev => prev.map((p, i) => i === index ? { ...p, copied: true } : p));
+    showToast('Copied to Clipboard', 'Password copied safely.', 'success');
+    setTimeout(() => {
+      setPasswords(prev => prev.map((p, i) => i === index ? { ...p, copied: false } : p));
+    }, 2000);
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 py-4 text-left">
+    <div className="max-w-4xl mx-auto space-y-8 py-4 text-left">
       {/* HEADER */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-6 space-y-1.5">
+      <div className="border-b border-slate-200 dark:border-[#27354D] pb-6 space-y-1.5">
         <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-xs font-semibold">
           <Key className="h-3.5 w-3.5" />
-          <span>Cryptographic PRNG Generator</span>
+          <span>Cryptographic PRNG</span>
         </div>
-        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-          Password Generator
+        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-[#F5F7FC] tracking-tight">
+          Secure Password Generator
         </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
-          Create cryptographically secure random passwords and phrases using browser entropy APIs. Passwords are never sent across networks.
+        <p className="text-sm text-slate-600 dark:text-[#A7B3C8] max-w-2xl leading-relaxed">
+          Generate cryptographically secure high-entropy passphrases using the browser Web Crypto API (crypto.getRandomValues). Zero external tracking or server transit.
         </p>
       </div>
 
-      {/* PRIVACY NOTICE */}
-      <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/30 flex items-start gap-3">
-        <Lock className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-        <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <strong className="text-slate-900 dark:text-white">PRNG Generation Guarantee:</strong> Characters are sampled locally using Web Cryptography <code className="font-mono bg-white dark:bg-slate-800 px-1 py-0.5 rounded">crypto.getRandomValues</code>. No external API or telemetry is involved.
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* CONFIGURATION (5 cols) */}
-        <div className="lg:col-span-5 space-y-6">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-5">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <Sliders className="h-4 w-4 text-primary" /> Generator Parameters
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+        {/* CONFIGURATION CONTROLS (5 cols) */}
+        <div className="md:col-span-5 bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#27354D] rounded-2xl p-6 shadow-sm space-y-6">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-[#172238]">
+            <Sliders className="h-4 w-4 text-primary" />
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-[#F5F7FC]">
+              Parameters
             </h2>
+          </div>
 
-            {/* Length slider */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-semibold">
-                <span className="text-slate-600 dark:text-slate-400">Password Length</span>
-                <span className="text-primary font-bold">{length} characters</span>
+          {/* Length Slider */}
+          <div className="space-y-2">
+            <div className="flex justify-between items-center text-xs font-semibold">
+              <span className="text-slate-600 dark:text-[#A7B3C8]">Character Length</span>
+              <span className="font-mono text-primary text-sm font-bold bg-primary/10 border border-primary/20 px-2 py-0.5 rounded">
+                {length} chars
+              </span>
+            </div>
+            <input
+              type="range"
+              min={8}
+              max={64}
+              value={length}
+              onChange={(e) => setLength(Number(e.target.value))}
+              className="w-full accent-primary h-2 bg-slate-200 dark:bg-[#172238] rounded-lg cursor-pointer"
+            />
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>8 (Minimum)</span>
+              <span>16 (Recommended)</span>
+              <span>64 (Maximum)</span>
+            </div>
+          </div>
+
+          {/* Character Toggles */}
+          <div className="space-y-3 pt-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#A7B3C8] block">
+              Character Pools
+            </span>
+
+            <label className="flex items-center justify-between text-xs text-slate-800 dark:text-[#F5F7FC] cursor-pointer">
+              <span>Uppercase Letters (A-Z)</span>
+              <input
+                type="checkbox"
+                checked={includeUpper}
+                onChange={(e) => setIncludeUpper(e.target.checked)}
+                className="rounded border-slate-300 dark:border-[#27354D] text-primary focus:ring-primary h-4 w-4"
+              />
+            </label>
+
+            <label className="flex items-center justify-between text-xs text-slate-800 dark:text-[#F5F7FC] cursor-pointer">
+              <span>Lowercase Letters (a-z)</span>
+              <input
+                type="checkbox"
+                checked={includeLower}
+                onChange={(e) => setIncludeLower(e.target.checked)}
+                className="rounded border-slate-300 dark:border-[#27354D] text-primary focus:ring-primary h-4 w-4"
+              />
+            </label>
+
+            <label className="flex items-center justify-between text-xs text-slate-800 dark:text-[#F5F7FC] cursor-pointer">
+              <span>Numeric Digits (0-9)</span>
+              <input
+                type="checkbox"
+                checked={includeNumbers}
+                onChange={(e) => setIncludeNumbers(e.target.checked)}
+                className="rounded border-slate-300 dark:border-[#27354D] text-primary focus:ring-primary h-4 w-4"
+              />
+            </label>
+
+            <label className="flex items-center justify-between text-xs text-slate-800 dark:text-[#F5F7FC] cursor-pointer">
+              <span>Special Symbols (!@#$)</span>
+              <input
+                type="checkbox"
+                checked={includeSymbols}
+                onChange={(e) => setIncludeSymbols(e.target.checked)}
+                className="rounded border-slate-300 dark:border-[#27354D] text-primary focus:ring-primary h-4 w-4"
+              />
+            </label>
+
+            <div className="h-px bg-slate-100 dark:border-[#172238] my-2" />
+
+            <label className="flex items-center justify-between text-xs text-slate-800 dark:text-[#F5F7FC] cursor-pointer">
+              <div>
+                <span>Exclude Ambiguous</span>
+                <span className="block text-[10px] text-slate-400">Omits 0, O, o, 1, l, I</span>
               </div>
               <input
-                type="range"
-                min="8"
-                max="64"
-                value={length}
-                onChange={(e) => setLength(parseInt(e.target.value))}
-                className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-primary"
+                type="checkbox"
+                checked={excludeAmbiguous}
+                onChange={(e) => setExcludeAmbiguous(e.target.checked)}
+                className="rounded border-slate-300 dark:border-[#27354D] text-primary focus:ring-primary h-4 w-4"
               />
-              <div className="flex justify-between text-[10px] text-slate-400">
-                <span>8</span>
-                <span>24</span>
-                <span>40</span>
-                <span>64</span>
-              </div>
-            </div>
-
-            {/* Toggles */}
-            <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <label className="flex items-center gap-3 cursor-pointer text-xs">
-                <input
-                  type="checkbox"
-                  checked={includeUpper}
-                  onChange={(e) => setIncludeUpper(e.target.checked)}
-                  className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
-                />
-                <span className="text-slate-700 dark:text-slate-300 font-medium">Uppercase Letters (A-Z)</span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer text-xs">
-                <input
-                  type="checkbox"
-                  checked={includeLower}
-                  onChange={(e) => setIncludeLower(e.target.checked)}
-                  className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
-                />
-                <span className="text-slate-700 dark:text-slate-300 font-medium">Lowercase Letters (a-z)</span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer text-xs">
-                <input
-                  type="checkbox"
-                  checked={includeNumbers}
-                  onChange={(e) => setIncludeNumbers(e.target.checked)}
-                  className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
-                />
-                <span className="text-slate-700 dark:text-slate-300 font-medium">Numbers (0-9)</span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer text-xs">
-                <input
-                  type="checkbox"
-                  checked={includeSymbols}
-                  onChange={(e) => setIncludeSymbols(e.target.checked)}
-                  className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
-                />
-                <span className="text-slate-700 dark:text-slate-300 font-medium">Symbols (!@#$%^&*)</span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer text-xs">
-                <input
-                  type="checkbox"
-                  checked={excludeSimilar}
-                  onChange={(e) => setExcludeSimilar(e.target.checked)}
-                  className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
-                />
-                <span className="text-slate-700 dark:text-slate-300 font-medium">Exclude Ambiguous Characters (l, 1, I, O, 0)</span>
-              </label>
-            </div>
-
-            <button
-              onClick={() => handleGenerate(false)}
-              className="w-full py-2.5 bg-primary hover:bg-primary-dark text-white text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 mt-2"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Regenerate All Passwords</span>
-            </button>
+            </label>
           </div>
+
+          <button
+            onClick={() => handleGenerate(false)}
+            className="w-full py-2.5 bg-primary hover:bg-primary-hover text-white text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Regenerate Pool</span>
+          </button>
         </div>
 
-        {/* GENERATED PASSWORDS LIST (7 cols) */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between pb-1">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Generated Passwords ({passwords.length})
+        {/* RESULTS LIST (7 cols) */}
+        <div className="md:col-span-7 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-[#A7B3C8]">
+              Generated Cryptographic Candidates (5)
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Click copy to use
+            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
+              <Lock className="h-3 w-3" /> Web Crypto API
             </span>
           </div>
 
@@ -285,40 +195,46 @@ export const PasswordGenerator: React.FC = () => {
             {passwords.map((item, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                className="p-4 bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#27354D] rounded-xl flex items-center justify-between gap-3 shadow-xs hover:border-primary/40 transition-colors"
               >
-                <div className="space-y-1.5 flex-1 min-w-0 pr-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">#{idx + 1}</span>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${getStrengthBadge(item.strength)}`}>
-                      {item.strength} ({item.score}%)
-                    </span>
-                  </div>
-                  <p className="font-mono text-sm text-slate-900 dark:text-slate-100 font-bold select-all break-all">
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] font-mono text-slate-400 block mb-0.5">Option {idx + 1}</span>
+                  <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 dark:text-[#F5F7FC] truncate select-all">
                     {item.value}
                   </p>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                  <button
-                    onClick={() => handleRegenerateIndex(idx)}
-                    title="Regenerate this password"
-                    aria-label={`Regenerate password #${idx + 1}`}
-                    className="p-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-xl transition-colors"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleCopy(item.value)}
-                    aria-label={`Copy password #${idx + 1} to clipboard`}
-                    className="px-3 py-2 bg-primary hover:bg-primary-dark text-white text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy</span>
-                  </button>
-                </div>
+                <button
+                  onClick={() => handleCopy(idx, item.value)}
+                  className={`p-2.5 rounded-lg border transition-all shrink-0 cursor-pointer flex items-center gap-1.5 text-xs font-semibold ${
+                    item.copied
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-600 dark:text-emerald-400'
+                      : 'border-slate-200 dark:border-[#27354D] hover:bg-slate-50 dark:hover:bg-[#172238] text-slate-700 dark:text-[#F5F7FC]'
+                  }`}
+                  title="Copy Password"
+                >
+                  {item.copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
               </div>
             ))}
+          </div>
+
+          <div className="p-4 bg-slate-50 dark:bg-[#0B1020]/50 border border-slate-200 dark:border-[#27354D] rounded-xl text-xs text-slate-500 dark:text-[#A7B3C8] space-y-1">
+            <p className="font-semibold text-slate-700 dark:text-[#F5F7FC]">
+              Security Note:
+            </p>
+            <p className="leading-relaxed text-[11px]">
+              Passwords generated here are never logged in scan history or sent to our servers. Store newly generated credentials immediately in an encrypted password manager.
+            </p>
           </div>
         </div>
       </div>

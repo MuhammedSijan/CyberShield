@@ -6,8 +6,10 @@ import {
   CheckCircle2, Lock, Cpu, Server, ChevronRight, Search
 } from 'lucide-react';
 import { AnimatedCounter } from '../components/common/AnimatedCounter';
+import { useSecurity } from '../context/SecurityContext';
 
 export const Home: React.FC = () => {
+  const { scans } = useSecurity();
   const [urlInput, setUrlInput] = useState('');
   const navigate = useNavigate();
 
@@ -366,41 +368,39 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* 5. VERIFIED STATS */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 shadow-xs">
+      {/* 5. VERIFIED METRICS */}
+      <section className="bg-surface-primary dark:bg-surface-primary border border-border-ui rounded-2xl p-8 shadow-xs">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
           {[
             {
               target: 7,
               suffix: "",
-              label: "Security Modules Ready"
+              label: "Security Modules Available"
             },
             {
               target: 100,
               suffix: "%",
-              label: "Client-Side Processing"
+              label: "Local Heuristic Sandbox"
             },
             {
-              target: 35000,
-              suffix: "+",
-              isLargeNumber: true,
-              label: "Audits Completed"
+              target: Math.max(scans.length, 1),
+              suffix: scans.length > 0 ? " Active" : " Ready",
+              label: scans.length > 0 ? "Audits in Session History" : "Session Auditing Ready"
             },
             {
               target: 0,
-              suffix: "ms",
-              label: "Data Logged to Cloud"
+              suffix: " B",
+              label: "External Transit of Credentials"
             }
           ].map((stat, idx) => (
             <div key={idx} className="space-y-1">
-              <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              <p className="text-2xl sm:text-3xl font-extrabold text-content-primary">
                 <AnimatedCounter 
                   target={stat.target} 
                   suffix={stat.suffix} 
-                  isLargeNumber={stat.isLargeNumber} 
                 />
               </p>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] font-medium text-content-secondary">
                 {stat.label}
               </p>
             </div>

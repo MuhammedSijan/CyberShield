@@ -181,24 +181,32 @@ export const Profile: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* COLUMN 1: USER DETAILS (4 cols) */}
         <div className="lg:col-span-4 space-y-6">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs flex flex-col items-center text-center">
+          <div className="bg-surface-primary dark:bg-surface-primary border border-border-ui rounded-2xl p-6 shadow-xs flex flex-col items-center text-center">
             <div className="relative mb-4">
-              <div className="h-20 w-20 rounded-2xl bg-gradient-to-tr from-primary to-indigo-600 text-white flex items-center justify-center text-2xl font-bold shadow-md">
-                {guestMode ? 'G' : (firstName ? firstName.substring(0, 1).toUpperCase() : 'U')}
-              </div>
+              {user?.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName || 'User Profile'}
+                  className="h-20 w-20 rounded-full object-cover border-2 border-border-ui shadow-md"
+                />
+              ) : (
+                <div className="h-20 w-20 rounded-full bg-gradient-to-tr from-primary to-indigo-600 text-white flex items-center justify-center text-2xl font-bold shadow-md border-2 border-border-ui">
+                  {guestMode ? 'G' : (firstName ? firstName.substring(0, 1).toUpperCase() : (user?.displayName ? user.displayName.substring(0, 1).toUpperCase() : 'U'))}
+                </div>
+              )}
               <button
                 onClick={() => setShowEditModal(true)}
-                className="absolute -bottom-1 -right-1 p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm transition-colors cursor-pointer"
+                className="absolute bottom-0 right-0 p-1.5 bg-surface-secondary hover:bg-surface-tertiary text-content-primary rounded-full border border-border-ui shadow-sm transition-colors cursor-pointer"
                 title="Edit Details"
               >
                 <Edit3 className="h-3.5 w-3.5" />
               </button>
             </div>
 
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
-              {guestMode ? 'Guest User' : `${firstName} ${lastName}`}
+            <h2 className="text-lg font-bold text-content-primary leading-tight">
+              {guestMode ? 'Guest User' : (user?.displayName || `${firstName} ${lastName}`.trim() || 'Security Analyst')}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-xs text-content-secondary mt-1">
               {guestMode ? 'Local browser session' : user?.email}
             </p>
 

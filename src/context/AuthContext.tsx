@@ -106,7 +106,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let isSettingsLoaded = false;
       let isStatsLoaded = false;
 
+      let safetyTimeout: any = null;
+
       const checkAndSetUser = () => {
+        if (safetyTimeout) {
+          clearTimeout(safetyTimeout);
+          safetyTimeout = null;
+        }
         if (!isProfileLoaded || !isSettingsLoaded || !isStatsLoaded) return;
 
         const preferences = settingsData || {
@@ -279,6 +285,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isStatsLoaded = true;
         checkAndSetUser();
       });
+
+      safetyTimeout = setTimeout(() => {
+        if (!isProfileLoaded || !isSettingsLoaded || !isStatsLoaded) {
+          isProfileLoaded = true;
+          isSettingsLoaded = true;
+          isStatsLoaded = true;
+          checkAndSetUser();
+        }
+      }, 1000);
 
     }, (error) => {
       console.error("onAuthStateChanged error:", error);

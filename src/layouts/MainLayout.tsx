@@ -47,9 +47,9 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
   return (
     <MotionConfig transition={{ duration: reduceMotion ? 0 : 0.18 }}>
-      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 transition-colors duration-200 relative">
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B1020] text-slate-900 dark:text-[#F5F7FC] transition-colors duration-200 relative">
         {/* Subtle, calm static grid without moving particles or animations */}
-        <div className="absolute inset-0 cyber-grid pointer-events-none opacity-50 dark:opacity-40 z-0" />
+        <div className="absolute inset-0 cyber-grid pointer-events-none opacity-40 dark:opacity-30 z-0" />
 
         {/* Navigation header */}
         <Navbar theme={theme} toggleTheme={toggleTheme} />
