@@ -1,67 +1,33 @@
-import type { SecurityAuditResult, SecurityFinding } from './types';
+import type { SecurityAuditResult } from './types';
 import { assessRisk } from './riskEngine';
+import { runSecurityRules } from './core/ruleRunner';
 import { analyzeUrlSafety } from './urlAnalyzer';
-
-const CREDENTIAL_HARVESTING_PATTERNS = [
-  /password\s*(reset|change|expired|verify|enter|confirm)/i,
-  /sign\s*in\s*(immediately|to\s*verify|to\s*unlock|to\s*confirm)/i,
-  /login\s*(credentials|details|link|portal)/i,
-  /verify\s*your\s*(account|identity|credentials|email|details|kyc)/i,
-  /security\s*check\s*(required|now)/i,
-  /update\s*(payment\s*method|billing|account\s*details|kyc)/i,
-  /(share|send|provide|confirm)\s*(your\s*)?(otp|one[- ]time\s*password|pin|cvv|2fa\s*code)/i,
-];
-
-const URGENCY_FEAR_PATTERNS = [
-  /account\s*will\s*be\s*(suspended|terminated|locked|closed|deleted|frozen)/i,
-  /within\s*(24|48|12|6|2|1)\s*(hours|hrs|minutes)/i,
-  /immediate\s*(action|response|verification)\s*required/i,
-  /unauthorized\s*(activity|transaction|access|sign-in|login)\s*detected/i,
-  /legal\s*(action|proceedings|charges|arrest|warrant)/i,
-  /failure\s*to\s*(comply|verify|respond)\s*will\s*result/i,
-  /prevent\s*(permanent\s*)?(closure|suspension|termination)/i,
-];
-
-const FINANCIAL_COERCION_PATTERNS = [
-  /(wire\s*transfer|bitcoin|crypto|gift\s*card|western\s*union|moneygram|usdt)/i,
-  /unpaid\s*(invoice|tax|penalty|debt|customs\s*fee)\s*(due|overdue|required)/i,
-  /(refund|parcel|package|delivery)\s*(processed|waiting|pending|held).*(click|pay|fee|claim)/i,
-  /(lottery|inheritance|million\s*dollars|won\s*a\s*prize|lucky\s*draw|selected\s*winner)/i,
-  /(registration|processing|security)\s*fee\s*(required|to\s*claim|for\s*internship|for\s*offer)/i,
-];
-
-const IMPERSONATION_PATTERNS = [
-  /\b(paypal|bank\s*of\s*america|wells\s*fargo|chase|irs|internal\s*revenue|geek\s*squad|mcafee|norton|apple\s*support|microsoft\s*support|dhl|fedex|ups|netflix|amazon)\b/i,
-];
-
-const SOCIAL_ENGINEERING_LURES = [
-  /paid\s*internship.*(no\s*interview|immediate\s*joining|deposit|registration\s*fee)/i,
-  /work\s*from\s*home.*(earn\s*\$?\d+.*daily|telegram|whatsapp)/i,
-  /share\s*(this\s*message\s*)?with\s*\d+\s*(friends|groups|chats)/i,
-];
-
-const BRAND_DOMAINS: Record<string, string[]> = {
-  paypal: ['paypal.com'],
-  chase: ['chase.com'],
-  netflix: ['netflix.com'],
-  amazon: ['amazon.com', 'amazon.co.uk', 'amazon.in'],
-  dhl: ['dhl.com'],
-  fedex: ['fedex.com'],
-  ups: ['ups.com'],
-  'apple support': ['apple.com'],
-  'microsoft support': ['microsoft.com'],
-};
+import { parseRawEmailContent } from './rules/phishing/emlParser';
+import {
+  CREDENTIAL_HARVESTING_PATTERNS,
+  FINANCIAL_COERCION_PATTERNS,
+  IMPERSONATION_PATTERNS,
+  PHISHING_RULES_VERSION,
+  PHISHING_SECURITY_RULES,
+  REGIONAL_INDIA_SCAM_PATTERNS,
+  SOCIAL_ENGINEERING_LURES,
+  TECH_SUPPORT_PATTERNS,
+  URGENCY_FEAR_PATTERNS,
+  collectPatternMatches,
+  detectSecurityAwarenessContext,
+  type PhishingInspectionContext,
+} from './rules/phishing/phishingRules';
 
 /**
- * Evidence-based Phishing & Scam Detector.
- * Uses local regex/pattern correlation and inspects embedded URLs with analyzeUrlSafety.
- * Never claims SPF/DKIM/DMARC verification unless email headers are actually parsed.
+ * Evidence-based Phishing & Scam Detector (v2.1).
+ * Supports plain SMS/WhatsApp/chat messages AND raw `.eml` MIME emails with HTML anchor checks,
+ * awareness-vs-lure disambiguation, regional scam patterns, and embedded URL inspection.
+ * Never claims SPF/DKIM/DMARC verification without mail-server cryptographic validation.
  */
 export function analyzePhishingMessage(rawText: string): SecurityAuditResult {
-  const findings: SecurityFinding[] = [];
   const limitations: string[] = [
-    'Static linguistic, pattern-matching, and embedded-URL analysis performed locally.',
-    'Sender email authentication (SPF, DKIM, DMARC) is NOT verified without full raw email MIME headers.',
+    'Local linguistic pattern correlation, `.eml` header parsing, and embedded-URL checks execute inside browser memory.',
+    'Sender email authentication (SPF, DKIM, DMARC) is NOT verified locally—even when Authentication-Results headers are present, untrusted headers can be forged.',
   ];
 
   const text = rawText.trim();
@@ -71,21 +37,28 @@ export function analyzePhishingMessage(rawText: string): SecurityAuditResult {
       toolId: 'phishing-detector',
       toolName: 'Phishing & Scam Detector',
       inputType: 'message',
+      assessmentKind: 'threat',
       inputSummary: 'Empty message input',
       overallStatus: 'failed',
       riskLevel: 'Analysis failed',
+      displayClassification: 'Analysis failed',
       riskScore: 0,
-      confidence: 100,
+      confidence: 0,
+      ruleEngineVersion: PHISHING_RULES_VERSION,
+      checkCoverage: { completed: [], unavailable: [], notApplicable: ['SPF/DKIM/DMARC server validation'] },
       findings: [
         {
           id: 'err_empty_message',
+          ruleId: 'phish.validation.empty',
+          ruleVersion: PHISHING_RULES_VERSION,
+          category: 'phishing',
           title: 'Empty Message Text',
           description: 'No message content was provided for analysis.',
           severity: 'info',
           source: 'deterministic',
         },
       ],
-      recommendedActions: ['Paste the SMS, email, or chat message body you wish to inspect.'],
+      recommendedActions: ['Paste an SMS, WhatsApp/chat text, or raw `.eml` email content to inspect.'],
       analysisLimitations: limitations,
       externalVerificationPerformed: false,
       externalVerificationStatus: 'Not applicable (empty input)',
@@ -94,14 +67,21 @@ export function analyzePhishingMessage(rawText: string): SecurityAuditResult {
     };
   }
 
-  const safeInputSummary = text.length > 75 ? `${text.substring(0, 72)}...` : text;
+  const emailMeta = parseRawEmailContent(text);
+  const bodyForScan = emailMeta.bodyText;
+  const normalizedNoZeroWidth = bodyForScan.replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
+  const zeroWidthCount = bodyForScan.length - normalizedNoZeroWidth.length;
 
-  // 1. Extract and inspect embedded URLs
-  const urlMatches = Array.from(new Set(text.match(/https?:\/\/[^\s"'<>]+/gi) || []));
-  const hasLinks = urlMatches.length > 0;
+  const summarySource = emailMeta.subject ? `EML: ${emailMeta.subject}` : normalizedNoZeroWidth;
+  const safeInputSummary = summarySource.length > 75 ? `${summarySource.substring(0, 72)}...` : summarySource;
+
+  // Combine plain text URLs + HTML anchor hrefs
+  const textUrls = normalizedNoZeroWidth.match(/https?:\/\/[^\s"'<>)]+/gi) || [];
+  const htmlUrls = emailMeta.htmlLinks.map((l) => l.href);
+  const extractedUrls = Array.from(new Set([...textUrls, ...htmlUrls]));
   const suspiciousUrls: Array<{ url: string; score: number; riskLevel: string; reason: string }> = [];
 
-  for (const urlStr of urlMatches.slice(0, 5)) {
+  for (const urlStr of extractedUrls.slice(0, 8)) {
     const urlAudit = analyzeUrlSafety(urlStr);
     if (
       urlAudit.riskLevel === 'Suspicious' ||
@@ -118,157 +98,109 @@ export function analyzePhishingMessage(rawText: string): SecurityAuditResult {
     }
   }
 
-  // 2. Pattern matching
-  const credentialHits = CREDENTIAL_HARVESTING_PATTERNS.map((p) => text.match(p)?.[0]).filter(Boolean) as string[];
-  const urgencyHits = URGENCY_FEAR_PATTERNS.map((p) => text.match(p)?.[0]).filter(Boolean) as string[];
-  const financialHits = FINANCIAL_COERCION_PATTERNS.map((p) => text.match(p)?.[0]).filter(Boolean) as string[];
-  const impersonationHits = IMPERSONATION_PATTERNS.map((p) => text.match(p)?.[0]).filter(Boolean) as string[];
-  const lureHits = SOCIAL_ENGINEERING_LURES.map((p) => text.match(p)?.[0]).filter(Boolean) as string[];
+  const scanTarget = `${emailMeta.subject || ''}\n${normalizedNoZeroWidth}`;
+  const credentialHits = collectPatternMatches(scanTarget, CREDENTIAL_HARVESTING_PATTERNS);
+  const urgencyHits = collectPatternMatches(scanTarget, URGENCY_FEAR_PATTERNS);
+  const financialHits = collectPatternMatches(scanTarget, FINANCIAL_COERCION_PATTERNS);
+  const impersonationHits = collectPatternMatches(scanTarget, IMPERSONATION_PATTERNS);
+  const lureHits = collectPatternMatches(scanTarget, SOCIAL_ENGINEERING_LURES);
+  const regionalScamHits = collectPatternMatches(scanTarget, REGIONAL_INDIA_SCAM_PATTERNS);
+  const techSupportHits = collectPatternMatches(scanTarget, TECH_SUPPORT_PATTERNS);
 
-  const isUrgent = urgencyHits.length > 0;
-  const seeksCredentials = credentialHits.length > 0;
-  const seeksMoney = financialHits.length > 0;
-  const hasBrandClaim = impersonationHits.length > 0;
+  const isAwarenessAdvisory = detectSecurityAwarenessContext(scanTarget, suspiciousUrls.length > 0);
 
-  // Finding A: Urgency & Coercive Pressure
-  if (isUrgent) {
-    findings.push({
-      id: 'phish_urgency_coercion',
-      title: 'Urgency & Coercive Pressure',
-      description: 'The message applies artificial time pressure or threat of account suspension/penalties to discourage verification.',
-      severity: seeksCredentials || seeksMoney ? 'high' : 'low',
-      source: 'heuristic',
-      evidence: urgencyHits.slice(0, 3).join('; '),
-    });
+  const ctx: PhishingInspectionContext = {
+    rawText: text,
+    bodyText: normalizedNoZeroWidth,
+    emailMeta,
+    extractedUrls,
+    suspiciousUrls,
+    isAwarenessAdvisory,
+    credentialHits,
+    urgencyHits,
+    financialHits,
+    impersonationHits,
+    lureHits,
+    regionalScamHits,
+    techSupportHits,
+    zeroWidthCount,
+  };
+
+  const ruleRun = runSecurityRules(PHISHING_SECURITY_RULES, ctx);
+
+  if (emailMeta.authHeaderClaims.length > 0) {
+    limitations.push(
+      `Observed Authentication-Results / Received-SPF header claim (${emailMeta.authHeaderClaims[0]}); treated as unverified text without cryptographic verification.`
+    );
   }
 
-  // Finding B: Credential Harvesting Intent
-  if (seeksCredentials) {
-    findings.push({
-      id: 'phish_credential_harvesting',
-      title: 'Credential Harvesting Intent',
-      description: 'The message asks the recipient to verify, reset, or submit login credentials, billing info, or one-time verification codes.',
-      severity: isUrgent && hasLinks ? 'critical' : isUrgent || hasLinks ? 'high' : 'medium',
-      source: 'heuristic',
-      evidence: credentialHits.slice(0, 3).join('; '),
-    });
-  }
-
-  // Finding C: Financial & Payment Coercion
-  if (seeksMoney) {
-    findings.push({
-      id: 'phish_financial_coercion',
-      title: 'Financial & Payment Coercion',
-      description: 'The message references urgent wire transfers, cryptocurrency, gift cards, unpaid fees, or unsolicited rewards/prizes.',
-      severity: isUrgent ? 'high' : 'medium',
-      source: 'heuristic',
-      evidence: financialHits.slice(0, 3).join('; '),
-    });
-  }
-
-  // Finding D: Social Engineering / Job / Viral Forwarding Scams
-  if (lureHits.length > 0) {
-    findings.push({
-      id: 'phish_social_engineering_lure',
-      title: 'Scam / Social Engineering Pattern',
-      description: 'Matches known scam templates (unsolicited job/internship fee requests or viral chat-forwarding lures).',
-      severity: 'high',
-      source: 'heuristic',
-      evidence: lureHits.slice(0, 2).join('; '),
-    });
-  }
-
-  // Finding E: Suspicious Link Embedded
-  if (suspiciousUrls.length > 0) {
-    findings.push({
-      id: 'phish_suspicious_link',
-      title: 'Suspicious Link Embedded',
-      description: `${suspiciousUrls.length} embedded URL(s) triggered structural risk indicators (${suspiciousUrls[0].reason}).`,
-      severity: suspiciousUrls.some((u) => u.score >= 40) ? 'high' : 'medium',
-      source: 'deterministic',
-      evidence: suspiciousUrls.map((u) => `${u.url} (${u.riskLevel})`).join(' | '),
-    });
-  }
-
-  // Finding F: Brand Impersonation with Mismatched Domain Link
-  if (hasBrandClaim && hasLinks) {
-    const claimedBrand = impersonationHits[0].toLowerCase();
-    const expectedDomains = BRAND_DOMAINS[claimedBrand];
-    let officialMatchFound = false;
-
-    for (const urlStr of urlMatches) {
-      try {
-        const host = new URL(urlStr).hostname.toLowerCase();
-        if (expectedDomains) {
-          if (expectedDomains.some((d) => host === d || host.endsWith(`.${d}`))) {
-            officialMatchFound = true;
-          }
-        } else if (host.includes(claimedBrand.replace(/\s+/g, ''))) {
-          officialMatchFound = true;
-        }
-      } catch {
-        // ignore unparseable URL
-      }
-    }
-
-    if (!officialMatchFound) {
-      findings.push({
-        id: 'phish_brand_link_mismatch',
-        title: 'Brand Impersonation with Mismatched Domain Link',
-        description: `The message references "${impersonationHits[0]}", while embedded links point to unrelated or unverified domains.`,
-        severity: 'high',
-        source: 'heuristic',
-        evidence: `Claimed: ${impersonationHits[0]} | Links: ${urlMatches.slice(0, 2).join(', ')}`,
-      });
-    }
+  const completedChecks = [
+    `Phishing & social-engineering rules (${ruleRun.executedRuleCount} checks)`,
+    'Embedded URL structural analyzer',
+  ];
+  if (emailMeta.isEmlFormat) {
+    completedChecks.push('Raw `.eml` MIME header & HTML link extraction');
   }
 
   const assessed = assessRisk({
-    findings,
+    findings: ruleRun.findings,
+    completedChecks,
+    notApplicableChecks: ['Server-side SPF/DKIM/DMARC cryptographic verification'],
     externalVerification: {
       provider: 'None',
       status: 'not-applicable',
-      summary: 'Message heuristic analysis runs locally without external lookup.',
+      summary: 'Message heuristic analysis ran locally without external lookup.',
     },
   });
 
   const recommendedActions: string[] = [];
   if (assessed.riskLevel === 'High risk' || assessed.riskLevel === 'Confirmed malicious') {
-    recommendedActions.push('Do NOT click embedded links, download attachments, or reply with credentials/OTP codes.');
-    recommendedActions.push('Verify any claim by opening the official website or app independently—never via message links.');
-    recommendedActions.push('Block the sender and report the message as phishing/spam.');
+    recommendedActions.push('Do NOT click embedded links, open attachments, or reply with passwords/OTP/UPI PIN codes.');
+    recommendedActions.push('Verify any claim independently via official apps or bookmarked websites—never via links inside the message.');
+    recommendedActions.push('Block the sender and report the communication as phishing/scam.');
   } else if (assessed.riskLevel === 'Suspicious') {
-    recommendedActions.push('Verify the sender identity through an independent, trusted channel before taking action.');
-    recommendedActions.push('Inspect any included links with the URL Safety Analyzer before visiting.');
+    recommendedActions.push('Verify sender identity through an independent, trusted channel before taking action.');
+    recommendedActions.push('Inspect extracted URLs in the URL Safety Analyzer prior to visiting.');
   } else {
     recommendedActions.push('No common phishing or social-engineering triggers were detected locally.');
-    recommendedActions.push('Remain cautious with unexpected requests for money, credentials, or urgent actions.');
+    recommendedActions.push('Remain cautious with unexpected requests for money, OTPs, PINs, or remote access.');
   }
 
   return {
     toolId: 'phishing-detector',
     toolName: 'Phishing & Scam Detector',
     inputType: 'message',
+    assessmentKind: 'threat',
     inputSummary: safeInputSummary,
     overallStatus: assessed.overallStatus,
     riskLevel: assessed.riskLevel,
+    displayClassification: assessed.displayClassification,
     riskScore: assessed.riskScore,
     confidence: assessed.confidence,
-    findings,
+    ruleEngineVersion: PHISHING_RULES_VERSION,
+    checkCoverage: assessed.checkCoverage,
+    findings: ruleRun.findings,
     recommendedActions,
     analysisLimitations: limitations,
     externalVerificationPerformed: false,
-    externalVerificationStatus: 'Local heuristic analysis only (no external lookup required).',
+    externalVerificationStatus: 'Local heuristic & structural analysis (no external lookup)',
     timestamp: new Date().toISOString(),
     rawDetails: {
-      hasLinks,
-      extractedUrls: urlMatches.slice(0, 5),
-      linkCount: urlMatches.length,
+      isEmlFormat: emailMeta.isEmlFormat,
+      fromDomain: emailMeta.fromDomain,
+      replyToDomain: emailMeta.replyToDomain,
+      attachmentCount: emailMeta.attachmentNames.length,
+      hasLinks: extractedUrls.length > 0,
+      extractedUrls: extractedUrls.slice(0, 8),
+      linkCount: extractedUrls.length,
       credentialHits,
       urgencyHits,
       financialHits,
       impersonationHits,
       lureHits,
+      regionalScamHits,
+      techSupportHits,
+      isAwarenessAdvisory,
       scoreBreakdown: assessed.scoreBreakdown,
     },
   };

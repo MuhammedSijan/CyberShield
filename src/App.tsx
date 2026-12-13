@@ -7,7 +7,8 @@ import { AuthGuard } from './components/common/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
 
 import { LandingPage } from './pages/LandingPage';
-import { Auth } from './pages/Auth';
+
+const Auth = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Auth })));
 
 const SecurityHub = lazy(() => import('./pages/SecurityHub').then((m) => ({ default: m.SecurityHub })));
 const UrlAnalyzer = lazy(() => import('./pages/UrlAnalyzer').then((m) => ({ default: m.UrlAnalyzer })));

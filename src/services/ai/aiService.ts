@@ -6,16 +6,20 @@ import type {
 } from '../securityEngine/types';
 import { mergeExternalVerification } from '../securityEngine/riskEngine';
 import { generateLocalSecurityAdvisory } from '../securityEngine/advisoryEngine';
+import { sanitizeUrlForExternalLookup } from '../securityEngine/urlAnalyzer';
+import { findLocalSecurityGuidance } from './knowledgeBase';
 import type { ScanRecord } from '../../firebase/scanService';
 import type {
   AiExplanationResult,
   ChatMessage,
+  DomainIntelBackendResult,
   ShieldAssistantResult,
   VtBackendResult,
 } from './aiTypes';
 
 interface ProxyWithVtResponse {
   vtResult: VtBackendResult;
+  domainIntel?: DomainIntelBackendResult;
   aiExplanation: AiExplanationResult;
 }
 
@@ -208,8 +212,9 @@ export const aiService = {
     localAudit: SecurityAuditResult
   ): Promise<{ audit: SecurityAuditResult; aiExplanation: AiExplanationResult }> => {
     try {
+      const safeExternalUrl = sanitizeUrlForExternalLookup(url);
       const response = await callWithBoundedRetry(urlProxy, {
-        url,
+        url: safeExternalUrl,
         localSummary: {
           riskLevel: localAudit.riskLevel,
           riskScore: localAudit.riskScore,
@@ -218,6 +223,17 @@ export const aiService = {
       }, 1);
       if (response?.data?.vtResult) {
         const merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
+        if (response.data.domainIntel) {
+          merged.rawDetails = {
+            ...(merged.rawDetails || {}),
+            domainIntel: response.data.domainIntel,
+          };
+          if (merged.checkCoverage && response.data.domainIntel.status === 'completed') {
+            merged.checkCoverage.completed = Array.from(
+              new Set([...merged.checkCoverage.completed, 'DNS-over-HTTPS resolution & RDAP lookup'])
+            );
+          }
+        }
         return {
           audit: merged,
           aiExplanation: response.data.aiExplanation || buildFallbackExplanation(merged),
@@ -463,6 +479,18 @@ export const aiService = {
         }\n\nShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational.`,
         indicators: selectedScan.findings.slice(0, 4).map((f) => f.title),
         recommendations: selectedScan.recommendedActions.slice(0, 3),
+        immediateActions: [],
+      };
+    }
+
+    const localKbMatch = findLocalSecurityGuidance(question);
+    if (localKbMatch) {
+      return {
+        available: false,
+        source: 'fallback',
+        answer: `${localKbMatch.answer}\n\n---\nShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational.`,
+        indicators: localKbMatch.indicators,
+        recommendations: localKbMatch.recommendations,
         immediateActions: [],
       };
     }

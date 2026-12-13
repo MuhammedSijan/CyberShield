@@ -1,119 +1,151 @@
-import type { SecurityAuditResult, SecurityFinding, RiskLevel } from './types';
+import { ZxcvbnFactory } from '@zxcvbn-ts/core';
+import * as zxcvbnCommonPackage from '@zxcvbn-ts/language-common';
+import * as zxcvbnEnPackage from '@zxcvbn-ts/language-en';
+import type {
+  AttackScenarioEstimate,
+  PasswordStrengthLabel,
+  PasswordStrengthMetrics,
+  RiskLevel,
+  SecurityAuditResult,
+  SecurityFinding,
+} from './types';
 
-const COMMON_WEAK_PASSWORDS = new Set([
-  'password', 'password1', 'password123', '123456', '12345678', '123456789', '12345',
-  '1234567890', 'qwerty', 'qwerty123', 'abc123', 'admin', 'admin123', 'welcome',
-  'letmein', 'monkey', 'football', 'iloveyou', 'master', 'sunshine', 'princess',
-  'solo', 'starwars', 'login', 'security', 'cybershield', 'secret', 'pass123',
-  'changeme', 'trustno1', 'dragon', 'baseball', 'superman', 'batman', 'access',
-  'shadow', 'michael', 'jennifer', 'jordan', 'hunter', 'charlie', 'robert',
-]);
-
-const SEQUENTIAL_PATTERNS = [
-  '1234567890',
-  '0987654321',
-  'abcdefghijklmnopqrstuvwxyz',
-  'zyxwvutsrqponmlkjihgfedcba',
-  'qwertyuiop',
-  'asdfghjkl',
-  'zxcvbnm',
-  '1qaz2wsx3edc',
-];
-
-function normalizeLeetspeak(pwd: string): string {
-  return pwd
-    .toLowerCase()
-    .replace(/@/g, 'a')
-    .replace(/4/g, 'a')
-    .replace(/3/g, 'e')
-    .replace(/1/g, 'i')
-    .replace(/!/g, 'i')
-    .replace(/0/g, 'o')
-    .replace(/\$/g, 's')
-    .replace(/5/g, 's')
-    .replace(/7/g, 't');
-}
-
-function hasSequentialPattern(pwd: string): boolean {
-  const lower = pwd.toLowerCase();
-  for (const seq of SEQUENTIAL_PATTERNS) {
-    for (let i = 0; i <= seq.length - 3; i++) {
-      if (lower.includes(seq.substring(i, i + 3))) {
-        return true;
-      }
-    }
+let zxcvbnInstance: ZxcvbnFactory | null = null;
+function getZxcvbnEngine(): ZxcvbnFactory {
+  if (!zxcvbnInstance) {
+    zxcvbnInstance = new ZxcvbnFactory({
+      translations: zxcvbnEnPackage.translations,
+      graphs: zxcvbnCommonPackage.adjacencyGraphs,
+      dictionary: {
+        ...zxcvbnCommonPackage.dictionary,
+        ...zxcvbnEnPackage.dictionary,
+        userInputs: ['cybershield', 'shieldai'],
+      },
+    });
   }
-  return false;
+  return zxcvbnInstance;
 }
 
-function hasRepetitivePattern(pwd: string): boolean {
-  return /(.)\1{2,}/.test(pwd);
+export const PASSWORD_ANALYZER_VERSION = '2.0.0';
+
+function mapZxcvbnScoreToLabel(score: 0 | 1 | 2 | 3 | 4): PasswordStrengthLabel {
+  switch (score) {
+    case 0:
+      return 'Very Weak';
+    case 1:
+      return 'Weak';
+    case 2:
+      return 'Fair';
+    case 3:
+      return 'Strong';
+    case 4:
+    default:
+      return 'Very Strong';
+  }
 }
 
-function hasDateOrYearPattern(pwd: string): boolean {
-  return /(?:19[5-9]\d|20[0-2]\d)/.test(pwd);
+function formatCrackTime(entry?: { base: number | null; display: string }): string {
+  if (!entry) return 'Unknown';
+  return entry.base !== null ? `${entry.base} ${entry.display}` : entry.display;
 }
 
-function calculateEntropy(pwd: string): { entropyBits: number; poolSize: number } {
+function estimateBasicCharsetEntropy(pwd: string): number {
   let poolSize = 0;
   if (/[a-z]/.test(pwd)) poolSize += 26;
   if (/[A-Z]/.test(pwd)) poolSize += 26;
   if (/[0-9]/.test(pwd)) poolSize += 10;
   if (/[^A-Za-z0-9]/.test(pwd)) poolSize += 33;
-
-  if (poolSize === 0 || pwd.length === 0) {
-    return { entropyBits: 0, poolSize: 0 };
-  }
-
-  const uniqueChars = new Set(pwd).size;
-  const uniquenessFactor = Math.min(1, 0.55 + (uniqueChars / pwd.length) * 0.45);
-  const entropyBits = Math.round(pwd.length * (Math.log(poolSize) / Math.LN2) * uniquenessFactor);
-  return { entropyBits, poolSize };
+  if (poolSize === 0 || pwd.length === 0) return 0;
+  return Math.round(pwd.length * (Math.log(poolSize) / Math.LN2));
 }
 
-function estimateCrackTime(entropyBits: number, length: number, isCommon: boolean): string {
-  if (length === 0 || isCommon) return 'Under a second (Dictionary match)';
-  if (entropyBits < 28) return 'Under a second (Instant)';
-  if (entropyBits < 36) return 'Few seconds to minutes';
-  if (entropyBits < 45) return 'Several minutes to a few hours';
-  if (entropyBits < 55) return 'Several days to a few weeks';
-  if (entropyBits < 65) return 'Several months to a few years';
-  if (entropyBits < 80) return 'Centuries';
-  return 'Millennia (400,000+ Years)';
+function formatPatternLabel(pattern: string): string {
+  switch (pattern) {
+    case 'dictionary':
+      return 'Dictionary Word';
+    case 'spatial':
+      return 'Keyboard Walk';
+    case 'repeat':
+      return 'Repeated Sequence';
+    case 'sequence':
+      return 'Sequential Characters';
+    case 'date':
+      return 'Date / Year Pattern';
+    case 'regex':
+      return 'Predictable Pattern';
+    case 'bruteforce':
+      return 'Random / Unstructured Segment';
+    default:
+      return pattern;
+  }
 }
 
 /**
- * 100% Client-Side Password Health Checker.
- * Raw passwords NEVER leave browser memory and are NEVER included in findings, logs, or summaries.
+ * 100% Client-Side NIST/OWASP-aligned Password Health Checker powered by zxcvbn-ts.
+ *
+ * Privacy guarantees:
+ * - Raw passwords, hashes, and character fragments (prefixes/suffixes) NEVER leave browser memory.
+ * - Never transmitted to ShieldAI, external APIs, or stored in Firestore input summaries.
+ * - Weak passwords are classified by strength ('Very Weak'..'Very Strong'), never as malicious activity.
  */
 export function analyzePasswordHealth(rawPassword: string): SecurityAuditResult {
-  const findings: SecurityFinding[] = [];
+  const engine = getZxcvbnEngine();
+
   const limitations: string[] = [
-    'Password strength, guessability, and entropy calculations execute 100% locally in browser memory.',
-    'Raw passwords are NEVER sent to AI services, external APIs, or stored in Firestore scan history.',
-    'Local checking does not query live third-party credential breach databases.',
+    'Password guessability, pattern segmentation, and scenario crack estimates execute 100% locally in browser memory via zxcvbn-ts.',
+    'Raw passwords, hashes, and character prefixes/suffixes are NEVER transmitted to AI services, external breach APIs, or persisted to Firestore.',
+    'Crack-time estimates depend heavily on attacker hardware, hash function (e.g., Argon2id vs SHA-256), and online rate-limiting; treat them as comparative bounds rather than exact predictions.',
+    'Per NIST SP 800-63B guidance, long multi-word passphrases are not penalized solely for omitting uppercase characters or punctuation.',
   ];
 
   if (!rawPassword) {
+    const emptyMetrics: PasswordStrengthMetrics = {
+      strengthLabel: 'Very Weak',
+      strengthScore: 0,
+      zxcvbnScore: 0,
+      guessesLog10: 0,
+      entropyBits: 0,
+      entropyNote: 'No input provided.',
+      length: 0,
+      isPassphraseCandidate: false,
+      nistCompliantLength: false,
+      detectedPatterns: [],
+      attackScenarios: [],
+      feedbackWarning: 'Enter a password to evaluate.',
+      feedbackSuggestions: ['Use at least 12-16 characters or 4+ unrelated random words.'],
+    };
+
     return {
       toolId: 'password-checker',
       toolName: 'Password Health Checker',
       inputType: 'password',
-      inputSummary: 'No password entered',
+      assessmentKind: 'password-health',
+      inputSummary: 'Empty password field',
       overallStatus: 'failed',
       riskLevel: 'Analysis failed',
+      displayClassification: 'Analysis failed',
       riskScore: 0,
-      confidence: 100,
+      confidence: 0,
+      ruleEngineVersion: PASSWORD_ANALYZER_VERSION,
+      passwordMetrics: emptyMetrics,
+      checkCoverage: {
+        completed: [],
+        unavailable: [],
+        notApplicable: ['External breach lookup (disabled for client privacy)'],
+      },
       findings: [
         {
-          id: 'err_empty_pwd',
+          id: 'pwd.empty_input',
+          ruleId: 'pwd.empty_input',
+          ruleVersion: PASSWORD_ANALYZER_VERSION,
+          category: 'password',
           title: 'Empty Password Field',
-          description: 'No password characters were provided for evaluation.',
+          description: 'No password characters were entered for local evaluation.',
           severity: 'info',
           source: 'deterministic',
         },
       ],
-      recommendedActions: ['Enter a password to evaluate its guessability and entropy locally.'],
+      recommendedActions: ['Enter a password or passphrase to inspect its guessability locally.'],
       analysisLimitations: limitations,
       externalVerificationPerformed: false,
       externalVerificationStatus: 'Not applicable (100% local evaluation)',
@@ -122,191 +154,272 @@ export function analyzePasswordHealth(rawPassword: string): SecurityAuditResult 
     };
   }
 
+  const zRes = engine.check(rawPassword);
   const length = rawPassword.length;
   const hasLower = /[a-z]/.test(rawPassword);
   const hasUpper = /[A-Z]/.test(rawPassword);
   const hasNumber = /[0-9]/.test(rawPassword);
   const hasSymbol = /[^A-Za-z0-9]/.test(rawPassword);
 
-  const { entropyBits, poolSize } = calculateEntropy(rawPassword);
-  const lowerPwd = rawPassword.toLowerCase();
-  const leetPwd = normalizeLeetspeak(rawPassword);
+  const guessesLog10 = Number(zRes.guessesLog10.toFixed(2));
+  // Effective log2 guess entropy derived from zxcvbn guesses estimate
+  const effectiveEntropyBits = Math.max(0, Math.round(zRes.guessesLog10 * 3.321928));
+  const rawCharsetEntropy = estimateBasicCharsetEntropy(rawPassword);
 
-  const isExactCommon = COMMON_WEAK_PASSWORDS.has(lowerPwd) || COMMON_WEAK_PASSWORDS.has(leetPwd);
-  const commonRoot = Array.from(COMMON_WEAK_PASSWORDS).find(
-    (w) => w.length >= 4 && (lowerPwd.includes(w) || leetPwd.includes(w))
-  );
-  const isCommon = isExactCommon || Boolean(commonRoot);
-  const hasRepeats = hasRepetitivePattern(rawPassword);
-  const hasSequence = hasSequentialPattern(rawPassword);
-  const hasYear = hasDateOrYearPattern(rawPassword);
-  const crackTime = estimateCrackTime(entropyBits, length, isExactCommon);
+  // NIST SP 800-63B minimum length is 8 (15-16+ preferred for passphrases)
+  const nistCompliantLength = length >= 8;
+  const hasMultiWordSeparators = /[\s_-]/.test(rawPassword.trim());
+  const isPassphraseCandidate = length >= 15 && (hasMultiWordSeparators || zRes.sequence.length >= 3);
 
+  // Calibrate zxcvbn score against NIST hard length floor (< 8 chars maxes at 'Very Weak')
+  let calibratedScore: 0 | 1 | 2 | 3 | 4 = zRes.score as 0 | 1 | 2 | 3 | 4;
+  if (length < 8 && calibratedScore > 0) {
+    calibratedScore = 0;
+  } else if (length < 10 && calibratedScore > 2) {
+    calibratedScore = 2;
+  }
+
+  const strengthLabel = mapZxcvbnScoreToLabel(calibratedScore);
+
+  // Smooth 0..100 meter where higher = stronger (based on log10 guesses up to 16 = ~53+ bits / 10^14+ guesses)
+  let strengthScore = Math.min(100, Math.max(4, Math.round((guessesLog10 / 13.5) * 100)));
   if (length < 8) {
+    strengthScore = Math.min(strengthScore, 22);
+  } else if (calibratedScore === 0) {
+    strengthScore = Math.min(strengthScore, 20);
+  } else if (calibratedScore === 1) {
+    strengthScore = Math.max(22, Math.min(strengthScore, 42));
+  } else if (calibratedScore === 2) {
+    strengthScore = Math.max(45, Math.min(strengthScore, 64));
+  } else if (calibratedScore === 3) {
+    strengthScore = Math.max(66, Math.min(strengthScore, 84));
+  } else {
+    strengthScore = Math.max(85, Math.min(100, strengthScore));
+  }
+
+  const fastCrack = formatCrackTime(zRes.crackTimes.offlineFastHashingXPerSecond);
+  const slowCrack = formatCrackTime(zRes.crackTimes.offlineSlowHashingXPerSecond);
+  const onlineUnthrottledCrack = formatCrackTime(zRes.crackTimes.onlineNoThrottlingXPerSecond);
+  const onlineThrottledCrack = formatCrackTime(zRes.crackTimes.onlineThrottlingXPerHour);
+
+  const attackScenarios: AttackScenarioEstimate[] = [
+    {
+      scenario: 'Offline Fast Hashing (GPU rig)',
+      rateLabel: '10^10 guesses/sec',
+      estimatedTime: fastCrack,
+      assumptions: 'Leaked unsalted or fast-hash database (e.g., raw MD5/SHA-256) with multi-GPU cracking.',
+    },
+    {
+      scenario: 'Offline Slow Hashing (bcrypt / Argon2)',
+      rateLabel: '10^4 guesses/sec',
+      estimatedTime: slowCrack,
+      assumptions: 'Properly salted memory-hard / key-stretched storage (OWASP recommendation).',
+    },
+    {
+      scenario: 'Online Unthrottled Endpoint',
+      rateLabel: '10 guesses/sec',
+      estimatedTime: onlineUnthrottledCrack,
+      assumptions: 'Network login service without strict lockout or CAPTCHA throttling.',
+    },
+    {
+      scenario: 'Online Throttled Service',
+      rateLabel: '100 guesses/hour',
+      estimatedTime: onlineThrottledCrack,
+      assumptions: 'Protected login endpoint enforcing progressive backoff / rate limiting.',
+    },
+  ];
+
+  // Never store raw password substrings from match tokens in persistent findings;
+  // only show safe token length / structural description cleanly for local inspection.
+  const detectedPatterns = zRes.sequence
+    .filter((seq) => seq.pattern !== 'bruteforce')
+    .slice(0, 6)
+    .map((seq) => {
+      const tokenLen = seq.token?.length ?? 0;
+      const patternName = formatPatternLabel(seq.pattern);
+      let detail = `Matched ${seq.pattern} sequence (${tokenLen} chars)`;
+      if (seq.pattern === 'dictionary') {
+        detail = `${seq.dictionaryName ? `${seq.dictionaryName} dictionary` : 'Dictionary'} entry (${tokenLen} chars${seq.l33t ? ', l33tspeak substitution' : ''}${seq.reversed ? ', reversed' : ''})`;
+      } else if (seq.pattern === 'spatial') {
+        detail = `${seq.graph || 'Keyboard'} adjacency walk across ${seq.turns ?? 1} turn(s)`;
+      } else if (seq.pattern === 'repeat') {
+        detail = `Repeated character or pattern unit (${seq.repeatCount ?? 2}x)`;
+      } else if (seq.pattern === 'sequence') {
+        detail = `Ascending or descending sequential characters (${tokenLen} chars)`;
+      } else if (seq.pattern === 'date') {
+        detail = 'Calendar date or year sequence detected';
+      }
+      return {
+        pattern: patternName,
+        tokenPreview: `${tokenLen}-char segment`,
+        detail,
+      };
+    });
+
+  const findings: SecurityFinding[] = [];
+
+  if (!nistCompliantLength) {
     findings.push({
-      id: 'pwd_critically_short',
-      title: 'Insufficient Length (< 8 characters)',
-      description: `At ${length} characters, modern GPU cracking rigs can exhaust the keyspace rapidly regardless of symbol usage.`,
+      id: 'pwd.length_below_nist_min',
+      ruleId: 'pwd.length_below_nist_min',
+      ruleVersion: PASSWORD_ANALYZER_VERSION,
+      category: 'password',
+      title: `Insufficient Length (${length} chars, below NIST 8-char floor)`,
+      description: 'NIST SP 800-63B sets 8 characters as the strict minimum (and 12-16+ characters for strong resistance). Short strings are rapidly exhausted offline regardless of symbols.',
       severity: 'critical',
       source: 'deterministic',
-      evidence: `${length} characters`,
+      evidence: `Length: ${length} characters`,
+      remediation: 'Extend length to 12-16+ random characters or use a 4+ word passphrase.',
     });
-  } else if (length < 12) {
+  } else if (length < 12 && !isPassphraseCandidate) {
     findings.push({
-      id: 'pwd_below_standard_length',
-      title: 'Below Recommended Length (8-11 characters)',
-      description: 'Security guidelines recommend at least 12-16 characters to resist offline cracking.',
+      id: 'pwd.length_moderate',
+      ruleId: 'pwd.length_moderate',
+      ruleVersion: PASSWORD_ANALYZER_VERSION,
+      category: 'password',
+      title: `Moderate Length (${length} characters)`,
+      description: 'Meets the 8-character floor, though OWASP and NIST recommend 12-16+ characters or multi-word passphrases for stronger offline protection.',
       severity: 'medium',
       source: 'deterministic',
-      evidence: `${length} characters`,
+      evidence: `Length: ${length} characters`,
     });
   } else {
     findings.push({
-      id: 'pwd_good_length',
-      title: `Strong Character Length (${length} characters)`,
-      description: 'Meets or exceeds the 12-character minimum guideline.',
+      id: 'pwd.length_strong',
+      ruleId: 'pwd.length_strong',
+      ruleVersion: PASSWORD_ANALYZER_VERSION,
+      category: 'password',
+      title: isPassphraseCandidate
+        ? `Long Passphrase Length (${length} characters)`
+        : `Recommended Length (${length} characters)`,
+      description: isPassphraseCandidate
+        ? 'Multi-segment length provides strong resistance against guessing without relying on forced symbol rules.'
+        : 'Meets or exceeds the 12-character baseline.',
       severity: 'info',
       source: 'deterministic',
-      evidence: `${length} characters`,
+      evidence: `Length: ${length} characters`,
     });
   }
 
-  if (isCommon) {
+  for (let i = 0; i < detectedPatterns.length; i++) {
+    const p = detectedPatterns[i];
+    const sev =
+      p.pattern === 'Dictionary Word' || p.pattern === 'Keyboard Walk'
+        ? calibratedScore <= 1
+          ? 'high'
+          : 'medium'
+        : 'low';
     findings.push({
-      id: 'pwd_common_dictionary',
-      title: 'Common Dictionary Word / Predictable Root',
-      description: 'Contains or matches a frequently targeted dictionary password or simple substitution pattern tested early in credential-stuffing attacks.',
-      severity: isExactCommon ? 'critical' : 'high',
-      source: 'deterministic',
-      evidence: `Dictionary pattern matched (details withheld for privacy)`,
-    });
-  }
-
-  if (hasSequence) {
-    findings.push({
-      id: 'pwd_sequential_pattern',
-      title: 'Predictable Sequential Pattern',
-      description: 'Contains sequential alphanumeric or keyboard-walk characters (e.g., 123, abc, qwerty).',
-      severity: 'high',
+      id: `pwd.pattern_${i + 1}`,
+      ruleId: `pwd.pattern.${p.pattern.toLowerCase().replace(/\s+/g, '_')}`,
+      ruleVersion: PASSWORD_ANALYZER_VERSION,
+      category: 'password',
+      title: `Predictable Segment: ${p.pattern}`,
+      description: `${p.detail}. Patterned segments reduce attacker search space below naive character-pool entropy.`,
+      severity: sev,
       source: 'heuristic',
-      evidence: 'Keyboard or alphabetical sequence detected',
+      evidence: `${p.tokenPreview} (${p.detail})`,
     });
   }
 
-  if (hasRepeats) {
-    findings.push({
-      id: 'pwd_repetitive_characters',
-      title: 'Repetitive Character Sequence',
-      description: 'Contains 3+ identical consecutive characters, lowering effective entropy.',
-      severity: 'medium',
-      source: 'heuristic',
-      evidence: 'Repeated character cluster detected',
-    });
-  }
-
-  if (hasYear) {
-    findings.push({
-      id: 'pwd_year_pattern',
-      title: 'Year / Date Pattern Detected',
-      description: 'Appending a 4-digit year (e.g., 1995 or 2026) is one of the most predictable password mutations tested by attackers.',
-      severity: 'low',
-      source: 'heuristic',
-      evidence: '4-digit year sequence present',
-    });
-  }
-
+  // NIST rule: only mention charset diversity if overall guessability is low (<= 2) and NOT a strong passphrase
   const charTypesCount = [hasLower, hasUpper, hasNumber, hasSymbol].filter(Boolean).length;
-  if (charTypesCount <= 1) {
+  if (calibratedScore <= 1 && charTypesCount <= 1) {
     findings.push({
-      id: 'pwd_single_charset',
-      title: 'Single Character Set Used',
-      description: 'Only one character class is used, heavily restricting the search space.',
+      id: 'pwd.single_charset',
+      ruleId: 'pwd.single_charset',
+      ruleVersion: PASSWORD_ANALYZER_VERSION,
+      category: 'password',
+      title: 'Narrow Character Space',
+      description: 'Short password restricted to a single character class is quickly covered by brute-force masks.',
       severity: 'high',
       source: 'deterministic',
-      evidence: `Character pool size: ${poolSize}`,
-    });
-  } else if (charTypesCount <= 2) {
-    findings.push({
-      id: 'pwd_limited_charset',
-      title: 'Limited Character Diversity',
-      description: 'Only 2 character sets are used. Adding uppercase/lowercase, digits, or symbols increases brute-force resistance.',
-      severity: 'low',
-      source: 'deterministic',
-      evidence: `Character pool size: ${poolSize}`,
+      evidence: `1 character class across ${length} characters`,
     });
   }
 
-  // Risk score calculation (0 = strong/no risk, 100 = weak/high risk)
-  let riskScore: number;
-  if (isExactCommon) {
-    riskScore = 96;
-  } else if (length < 8) {
-    riskScore = 90;
+  const recommendations: string[] = [];
+  if (zRes.feedback.warning) {
+    recommendations.push(zRes.feedback.warning);
+  }
+  for (const s of zRes.feedback.suggestions) {
+    if (!recommendations.includes(s)) recommendations.push(s);
+  }
+  if (calibratedScore <= 2) {
+    recommendations.push('Use a 16+ character generated password or combine 4+ unrelated words into a random passphrase.');
+    recommendations.push('Never reuse passwords across accounts and enable multi-factor authentication (MFA).');
   } else {
-    const entropyScore = Math.min(100, Math.round((entropyBits / 80) * 100));
-    riskScore = Math.max(0, 100 - entropyScore);
-    if (isCommon) riskScore = Math.max(riskScore, 75);
-    if (hasSequence) riskScore = Math.min(100, riskScore + 20);
-    if (hasRepeats) riskScore = Math.min(100, riskScore + 15);
-    if (hasYear) riskScore = Math.min(100, riskScore + 8);
+    recommendations.push('Strong estimated guess resistance; store uniquely in a password manager and enable MFA.');
   }
 
-  let riskLevel: RiskLevel = 'No obvious risk detected';
-  let overallStatus: SecurityAuditResult['overallStatus'] = 'clean';
+  // Map internal compatibility fields WITHOUT flagging weak passwords as 'malicious'
+  const compatRiskLevel: RiskLevel =
+    calibratedScore <= 1 ? 'Suspicious' : calibratedScore === 2 ? 'Low risk' : 'No obvious risk detected';
 
-  if (riskScore >= 70) {
-    riskLevel = 'High risk';
-    overallStatus = 'malicious';
-  } else if (riskScore >= 40) {
-    riskLevel = 'Suspicious';
-    overallStatus = 'suspicious';
-  } else if (riskScore >= 20) {
-    riskLevel = 'Low risk';
-    overallStatus = 'clean';
-  }
+  const metrics: PasswordStrengthMetrics = {
+    strengthLabel,
+    strengthScore,
+    zxcvbnScore: calibratedScore,
+    guessesLog10,
+    entropyBits: effectiveEntropyBits,
+    entropyNote: `Effective guess entropy (~${effectiveEntropyBits} bits via zxcvbn log2(guesses); raw charset ceiling ${rawCharsetEntropy} bits assumes uniform randomness).`,
+    length,
+    isPassphraseCandidate,
+    nistCompliantLength,
+    detectedPatterns,
+    attackScenarios,
+    feedbackWarning: zRes.feedback.warning || undefined,
+    feedbackSuggestions: zRes.feedback.suggestions,
+  };
 
-  const recommendedActions: string[] = [];
-  if (riskLevel === 'High risk') {
-    recommendedActions.push('Replace this password immediately across any accounts where it is used.');
-    recommendedActions.push('Generate a 16+ character random password using the Secure Password Generator.');
-    recommendedActions.push('Enable multi-factor authentication (MFA) on important accounts.');
-  } else if (riskLevel === 'Suspicious' || riskLevel === 'Low risk') {
-    recommendedActions.push('Increase length to 16+ characters or combine 4+ unrelated random words.');
-    recommendedActions.push('Avoid common dictionary roots, years, or keyboard sequences.');
-  } else {
-    recommendedActions.push('Strong estimated resistance against offline brute-force attacks.');
-    recommendedActions.push('Store unique passwords in an encrypted password manager and enable 2FA.');
-  }
-
-  const maskedPreview = `${length}-character password (${rawPassword[0]}***${rawPassword[length - 1]})`;
+  // STRICT PRIVACY: No password characters, hashes, or masked prefixes/suffixes (no p***3)
+  const sanitizedSummary = `${length}-character password evaluation (${strengthLabel})`;
 
   return {
     toolId: 'password-checker',
     toolName: 'Password Health Checker',
     inputType: 'password',
-    inputSummary: maskedPreview,
-    overallStatus,
-    riskLevel,
-    riskScore,
-    confidence: 94,
+    assessmentKind: 'password-health',
+    inputSummary: sanitizedSummary,
+    overallStatus: 'clean',
+    riskLevel: compatRiskLevel,
+    displayClassification: strengthLabel,
+    riskScore: Math.max(0, 100 - strengthScore),
+    confidence: 100,
+    ruleEngineVersion: PASSWORD_ANALYZER_VERSION,
+    passwordMetrics: metrics,
+    checkCoverage: {
+      completed: [
+        'NIST SP 800-63B length check',
+        'zxcvbn-ts dictionary, spatial walk, sequence & repetition segmentation',
+        'Scenario-based crack resistance modeling',
+      ],
+      unavailable: [],
+      notApplicable: ['Live breach API lookup (skipped to protect password privacy)'],
+    },
     findings,
-    recommendedActions,
+    recommendedActions: recommendations.slice(0, 4),
     analysisLimitations: limitations,
     externalVerificationPerformed: false,
-    externalVerificationStatus: 'Local-only entropy & guessability check (never transmitted).',
+    externalVerificationStatus: 'Local-only evaluation (password never leaves browser memory)',
     timestamp: new Date().toISOString(),
     rawDetails: {
       length,
-      entropyBits,
-      estimatedCrackTime: crackTime,
+      entropyBits: effectiveEntropyBits,
+      rawCharsetEntropy,
+      guessesLog10,
+      strengthLabel,
+      strengthScore,
+      zxcvbnScore: calibratedScore,
+      estimatedCrackTime: slowCrack,
       hasLowercase: hasLower,
       hasUppercase: hasUpper,
       hasNumbers: hasNumber,
       hasSymbols: hasSymbol,
-      isCommonWord: isCommon,
-      hasRepetitivePattern: hasRepeats,
-      hasSequentialPattern: hasSequence,
-      hasYearPattern: hasYear,
+      isCommonWord: detectedPatterns.some((p) => p.pattern === 'Dictionary Word'),
+      hasRepetitivePattern: detectedPatterns.some((p) => p.pattern === 'Repeated Sequence'),
+      hasSequentialPattern: detectedPatterns.some((p) => p.pattern === 'Sequential Characters' || p.pattern === 'Keyboard Walk'),
+      hasYearPattern: detectedPatterns.some((p) => p.pattern === 'Date / Year Pattern'),
     },
   };
 }

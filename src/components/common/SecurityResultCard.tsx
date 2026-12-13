@@ -10,6 +10,10 @@ import {
   HelpCircle,
   Globe,
   MapPin,
+  Lock,
+  Check,
+  Clock,
+  MinusCircle,
 } from 'lucide-react';
 import type { RiskLevel, SecurityAuditResult } from '../../services/securityEngine/types';
 import type { AiExplanationResult } from '../../services/ai/aiTypes';
@@ -91,7 +95,40 @@ export const SecurityResultCard: React.FC<SecurityResultCardProps> = ({
     }
   };
 
-  const theme = getRiskTheme(result.riskLevel);
+  const isPasswordAudit = result.assessmentKind === 'password-health';
+  const isSecretAudit = result.assessmentKind === 'secret-exposure';
+
+  const getStrengthTheme = (score0to4?: number) => {
+    if (score0to4 !== undefined && score0to4 >= 3) {
+      return {
+        icon: <Lock className="h-5 w-5 text-[#78B69A]" />,
+        border: 'border-[#78B69A]/45',
+        bg: 'bg-[#78B69A]/10',
+        badgeText: 'text-[#78B69A]',
+        barColor: 'bg-[#78B69A]',
+      };
+    }
+    if (score0to4 === 2) {
+      return {
+        icon: <AlertTriangle className="h-5 w-5 text-[#D9B16F]" />,
+        border: 'border-[#D9B16F]/45',
+        bg: 'bg-[#D9B16F]/10',
+        badgeText: 'text-[#D9B16F]',
+        barColor: 'bg-[#D9B16F]',
+      };
+    }
+    return {
+      icon: <ShieldAlert className="h-5 w-5 text-[#D97878]" />,
+      border: 'border-[#D97878]/45',
+      bg: 'bg-[#D97878]/10',
+      badgeText: 'text-[#D97878]',
+      barColor: 'bg-[#D97878]',
+    };
+  };
+
+  const theme = isPasswordAudit
+    ? getStrengthTheme(result.passwordMetrics?.zxcvbnScore)
+    : getRiskTheme(result.riskLevel);
 
   const handleCopySummary = () => {
     const textToCopy = `[CyberShield ${result.toolName}]
@@ -138,36 +175,156 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#747982]">
-              AUDIT_RESULT // CLASSIFICATION
+              {isPasswordAudit
+                ? 'PASSWORD_HYGIENE // STRENGTH_EVALUATION'
+                : isSecretAudit
+                  ? 'SECRET_SCAN // POTENTIAL_EXPOSURE'
+                  : 'AUDIT_RESULT // CLASSIFICATION'}
             </span>
             <span className="font-mono text-xs text-[#A3A6AD]">
-              CONFIDENCE {result.confidence}%
+              {isPasswordAudit && result.passwordMetrics
+                ? `STRENGTH ${result.passwordMetrics.strengthScore}/100`
+                : result.ruleEngineVersion
+                  ? `RULES v${result.ruleEngineVersion}`
+                  : `CONFIDENCE ${result.confidence}%`}
             </span>
           </div>
           <h3 className={`font-display text-lg font-bold ${theme.badgeText}`}>
-            {result.riskLevel}
+            {result.displayClassification || result.riskLevel}
           </h3>
           <p className="font-mono text-xs text-[#A3A6AD] break-all">{result.inputSummary}</p>
         </div>
       </div>
 
-      {/* Deterministic Risk Gauge */}
-      <div className="space-y-2 p-3.5 rounded bg-[#17191D] border border-[#2A2E35]">
-        <div className="flex justify-between items-center text-xs">
-          <span className="font-mono uppercase tracking-wider text-[#747982]">
-            Deterministic Risk Index
-          </span>
-          <span className={`font-mono font-semibold ${theme.badgeText}`}>
-            {result.riskScore} / 100
-          </span>
+      {/* Password Metrics & Scenario Crack Times OR Secret Severity Breakdown OR Deterministic Risk Gauge */}
+      {isPasswordAudit && result.passwordMetrics ? (
+        <div className="space-y-3 p-4 rounded bg-[#17191D] border border-[#2A2E35]">
+          <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
+            <span className="font-mono uppercase tracking-wider text-[#747982]">
+              Strength Meter (Higher = Stronger)
+            </span>
+            <span className={`font-mono font-semibold ${theme.badgeText}`}>
+              {result.passwordMetrics.strengthLabel} ({result.passwordMetrics.strengthScore}/100) • ~
+              {result.passwordMetrics.entropyBits} bits
+            </span>
+          </div>
+          <div className="w-full bg-[#101114] border border-[#343840] h-2 rounded-sm overflow-hidden">
+            <div
+              className={`h-full transition-all duration-500 ${theme.barColor}`}
+              style={{ width: `${Math.max(result.passwordMetrics.strengthScore, 5)}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px] font-mono">
+            <div className="p-2 rounded bg-[#101114] border border-[#2A2E35]">
+              <span className="text-[#747982] block">LENGTH</span>
+              <span className="text-[#F2F2F3] font-semibold">{result.passwordMetrics.length} chars</span>
+            </div>
+            <div className="p-2 rounded bg-[#101114] border border-[#2A2E35]">
+              <span className="text-[#747982] block">GUESSABILITY</span>
+              <span className="text-[#F2F2F3] font-semibold">10^{result.passwordMetrics.guessesLog10.toFixed(1)}</span>
+            </div>
+            <div className="p-2 rounded bg-[#101114] border border-[#2A2E35]">
+              <span className="text-[#747982] block">PASSPHRASE</span>
+              <span className="text-[#F2F2F3] font-semibold">
+                {result.passwordMetrics.isPassphraseCandidate ? 'Yes' : 'No'}
+              </span>
+            </div>
+            <div className="p-2 rounded bg-[#101114] border border-[#2A2E35]">
+              <span className="text-[#747982] block">NIST LENGTH</span>
+              <span className="text-[#F2F2F3] font-semibold">
+                {result.passwordMetrics.nistCompliantLength ? 'Met (>=8)' : 'Below min'}
+              </span>
+            </div>
+          </div>
+          {result.passwordMetrics.attackScenarios.length > 0 && (
+            <div className="space-y-1.5 pt-2 border-t border-[#2A2E35]">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#747982] block">
+                Scenario-Based Cracking Time Estimates
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {result.passwordMetrics.attackScenarios.map((sc) => (
+                  <div key={sc.scenario} className="p-2.5 rounded bg-[#101114] border border-[#2A2E35] text-xs">
+                    <div className="flex justify-between font-medium text-[#F2F2F3]">
+                      <span>{sc.scenario}</span>
+                      <span className="font-mono text-[#A8A0C8]">{sc.estimatedTime}</span>
+                    </div>
+                    <p className="text-[11px] text-[#747982] mt-0.5">{sc.rateLabel}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <div className="w-full bg-[#101114] border border-[#343840] h-2 rounded-sm overflow-hidden">
-          <div
-            className={`h-full transition-all duration-500 ${theme.barColor}`}
-            style={{ width: `${Math.max(result.riskScore, 3)}%` }}
-          />
+      ) : isSecretAudit && result.secretMetrics ? (
+        <div className="space-y-3 p-4 rounded bg-[#17191D] border border-[#2A2E35]">
+          <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
+            <span className="font-mono uppercase tracking-wider text-[#747982]">
+              Credential Exposure Assessment
+            </span>
+            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#D9B16F]/10 border border-[#D9B16F]/35 text-[#D9B16F]">
+              {result.secretMetrics.validityStatus}
+            </span>
+          </div>
+          <div className="w-full bg-[#101114] border border-[#343840] h-2 rounded-sm overflow-hidden">
+            <div
+              className={`h-full transition-all duration-500 ${theme.barColor}`}
+              style={{ width: `${Math.max(result.secretMetrics.exposureScore, 3)}%` }}
+            />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="space-y-2 p-3.5 rounded bg-[#17191D] border border-[#2A2E35]">
+          <div className="flex justify-between items-center text-xs">
+            <span className="font-mono uppercase tracking-wider text-[#747982]">
+              Deterministic Risk Index
+            </span>
+            <span className={`font-mono font-semibold ${theme.badgeText}`}>
+              {result.riskScore} / 100
+            </span>
+          </div>
+          <div className="w-full bg-[#101114] border border-[#343840] h-2 rounded-sm overflow-hidden">
+            <div
+              className={`h-full transition-all duration-500 ${theme.barColor}`}
+              style={{ width: `${Math.max(result.riskScore, 3)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Check Coverage Telemetry */}
+      {result.checkCoverage && (
+        <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-2 text-xs">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[#747982] block">
+            Check Coverage Matrix
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {result.checkCoverage.completed.map((item) => (
+              <span
+                key={`done-${item}`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#78B69A]/10 border border-[#78B69A]/35 text-[#78B69A] font-mono text-[10px]"
+              >
+                <Check className="h-3 w-3" /> {item}
+              </span>
+            ))}
+            {result.checkCoverage.unavailable.map((item) => (
+              <span
+                key={`unavail-${item}`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#D9B16F]/10 border border-[#D9B16F]/35 text-[#D9B16F] font-mono text-[10px]"
+              >
+                <Clock className="h-3 w-3" /> {item}
+              </span>
+            ))}
+            {result.checkCoverage.notApplicable.map((item) => (
+              <span
+                key={`na-${item}`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#101114] border border-[#343840] text-[#747982] font-mono text-[10px]"
+              >
+                <MinusCircle className="h-3 w-3" /> N/A: {item}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* External Reputation Status */}
       {result.externalVerificationStatus && (
@@ -210,6 +367,30 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
                 <p className="text-xs sm:text-sm text-[#A3A6AD] leading-relaxed">
                   {finding.description}
                 </p>
+                {(finding.ruleId || finding.matchConfidence || finding.credentialContext || finding.credentialValidity) && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5 font-mono text-[10px]">
+                    {finding.ruleId && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#101114] border border-[#2A2E35] text-[#747982]">
+                        {finding.ruleId}
+                      </span>
+                    )}
+                    {finding.matchConfidence && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#101114] border border-[#2A2E35] text-[#8B9DB4] uppercase">
+                        Conf: {finding.matchConfidence}
+                      </span>
+                    )}
+                    {finding.credentialContext && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#101114] border border-[#2A2E35] text-[#A8A0C8]">
+                        {finding.credentialContext}
+                      </span>
+                    )}
+                    {finding.credentialValidity && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#D9B16F]/10 border border-[#D9B16F]/30 text-[#D9B16F]">
+                        {finding.credentialValidity}
+                      </span>
+                    )}
+                  </div>
+                )}
                 {finding.location && (
                   <p className="text-xs font-mono text-[#747982] flex items-center gap-1.5">
                     <MapPin className="h-3.5 w-3.5 text-[#A8A0C8]" />

@@ -18,6 +18,7 @@ import { generatePDFReport } from '../utils/pdfReport';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
 import { SelectMenu } from '../components/common/SelectMenu';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { getScanDisplayClassification } from '../utils/scanClassification';
 
 const TOOL_FILTER_OPTIONS = [
   { value: 'all', label: 'All Security Tools' },
@@ -255,11 +256,10 @@ export const SecurityReports: React.FC = () => {
                   key={scan.id}
                   type="button"
                   onClick={() => setSelectedReport(scan)}
-                  className={`w-full p-4 rounded border text-left transition-all cursor-pointer space-y-2 ${
-                    isSelected
-                      ? 'bg-[#24272D] border-[#A8A0C8] shadow-space-panel'
-                      : 'bg-[#17191D] border-[#343840] hover:border-[#A8A0C8]/45 hover:bg-[#1D2025]'
-                  }`}
+                  className={`w-full p-4 rounded border text-left transition-all cursor-pointer space-y-2 ${isSelected
+                    ? 'bg-[#24272D] border-[#A8A0C8] shadow-space-panel'
+                    : 'bg-[#17191D] border-[#343840] hover:border-[#A8A0C8]/45 hover:bg-[#1D2025]'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-display text-sm font-semibold text-[#F2F2F3] truncate">
@@ -270,7 +270,7 @@ export const SecurityReports: React.FC = () => {
                         scan.riskLevel
                       )}`}
                     >
-                      {scan.riskLevel}
+                      {getScanDisplayClassification(scan)}
                     </span>
                   </div>
                   <p className="text-xs font-mono text-[#A3A6AD] truncate">{scan.inputSummary}</p>
@@ -305,7 +305,7 @@ export const SecurityReports: React.FC = () => {
                       activeReport.riskLevel
                     )}`}
                   >
-                    {activeReport.riskLevel} ({activeReport.riskScore}/100)
+                    {getScanDisplayClassification(activeReport)} ({activeReport.riskScore}/100)
                   </span>
                   <button
                     type="button"

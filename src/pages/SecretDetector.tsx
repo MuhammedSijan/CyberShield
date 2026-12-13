@@ -7,6 +7,7 @@ import type { SecurityAuditResult } from '../services/securityEngine/types';
 import type { ScanRecord } from '../firebase/scanService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { SecretExposureMapVisual } from '../components/hud/ToolHudVisuals';
 
 export const SecretDetector: React.FC = () => {
   const [codeInput, setCodeInput] = useState('');
@@ -83,9 +84,34 @@ export const SecretDetector: React.FC = () => {
               >
                 CONFIG_BUFFER // PASTE SNIPPET OR .ENV
               </label>
-              <span className="font-mono text-[11px] text-[#747982]">
-                {lineCount} LINES • {codeInput.length} CHARS
-              </span>
+              <div className="flex items-center gap-3">
+                <input
+                  id="secret-config-file"
+                  type="file"
+                  accept=".env,.txt,.json,.yaml,.yml,.ts,.js,.py,.xml,.toml,.ini,.conf,.properties"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 256 * 1024) {
+                      showToast('File Too Large', 'Select a configuration file under 256 KB.', 'warning');
+                      return;
+                    }
+                    const content = await file.text();
+                    setCodeInput(content);
+                    void runScan(content);
+                  }}
+                />
+                <label
+                  htmlFor="secret-config-file"
+                  className="font-mono text-[10px] px-2 py-1 rounded border border-[#343840] bg-[#101114] text-[#A8A0C8] hover:text-[#F2F2F3] cursor-pointer"
+                >
+                  LOAD FILE (.ENV / CONFIG)
+                </label>
+                <span className="font-mono text-[11px] text-[#747982]">
+                  {lineCount} LINES • {codeInput.length} CHARS
+                </span>
+              </div>
             </div>
 
             <div className="flex bg-[#101114] border-b border-[#343840]">
@@ -166,9 +192,15 @@ export const SecretDetector: React.FC = () => {
           )}
         </div>
 
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 space-y-4">
           {result ? (
-            <SecurityResultCard result={result} savedRecord={savedRecord} allowAiExplain={false} />
+            <>
+              <SecretExposureMapVisual
+                metrics={result.secretMetrics}
+                hasScanned={true}
+              />
+              <SecurityResultCard result={result} savedRecord={savedRecord} allowAiExplain={false} />
+            </>
           ) : (
             <div className="cs-panel-deep border-dashed rounded p-12 text-center space-y-3">
               <Code2 className="h-8 w-8 text-[#747982] mx-auto" />

@@ -1,5 +1,6 @@
 import type { ScanRecord } from '../firebase/scanService';
 import type { User } from '../context/AuthContext';
+import { getScanDisplayClassification, isPasswordEvaluationScan } from './scanClassification';
 
 function escapeHtml(input: string): string {
   return input
@@ -42,11 +43,12 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
     hour12: true,
   });
 
-  const highRiskCount = scans.filter(
+  const threatAndSecretScans = scans.filter((s) => !isPasswordEvaluationScan(s));
+  const highRiskCount = threatAndSecretScans.filter(
     (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious'
   ).length;
-  const suspiciousCount = scans.filter((s) => s.riskLevel === 'Suspicious').length;
-  const cleanOrLowCount = scans.filter(
+  const suspiciousCount = threatAndSecretScans.filter((s) => s.riskLevel === 'Suspicious').length;
+  const cleanOrLowCount = threatAndSecretScans.filter(
     (s) => s.riskLevel === 'No obvious risk detected' || s.riskLevel === 'Low risk'
   ).length;
 
@@ -189,7 +191,7 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
     <div class="report-card">
       <div class="report-top">
         <span class="report-title">${i + 1}. ${escapeHtml(scan.toolName)}</span>
-        <span class="badge ${badgeClass(scan.riskLevel)}">${escapeHtml(scan.riskLevel)} (${scan.riskScore}/100)</span>
+        <span class="badge ${badgeClass(scan.riskLevel)}">${escapeHtml(getScanDisplayClassification(scan))} (${scan.riskScore}/100)</span>
       </div>
       <div class="mono-box">${escapeHtml(scan.inputSummary)}</div>
       <div class="detail-row"><strong>Timestamp:</strong> ${escapeHtml(new Date(scan.timestamp).toLocaleString())}</div>

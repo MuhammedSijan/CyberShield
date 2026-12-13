@@ -10,6 +10,7 @@ import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { UrlAnatomyHudVisual } from '../components/hud/ToolHudVisuals';
 
 export const UrlAnalyzer: React.FC = () => {
   const [urlInput, setUrlInput] = useState('');
@@ -225,6 +226,16 @@ export const UrlAnalyzer: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* URL Anatomy HUD Trace */}
+          <UrlAnatomyHudVisual
+            protocol={String(raw.protocol || 'https:')}
+            subdomain={String(raw.subdomain || '')}
+            apexDomain={String(raw.apexDomain || raw.hostname || 'target.domain')}
+            pathname={String(raw.pathname || '/')}
+            domainIntel={raw.domainIntel as Record<string, unknown> | undefined}
+            isScanning={isAnalyzing || aiLoading}
+          />
 
           <SecurityResultCard
             result={result}

@@ -100,9 +100,8 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
       >
         <span className="truncate">{selectedOption?.label}</span>
         <ChevronDown
-          className={`h-4 w-4 text-[#747982] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#A8A0C8]' : ''
-          }`}
+          className={`h-4 w-4 text-[#747982] shrink-0 transition-transform duration-150 ${open ? 'rotate-180 text-[#A8A0C8]' : ''
+            }`}
         />
       </button>
 
@@ -125,13 +124,12 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`px-3.5 py-2 text-sm flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                  isSelected
-                    ? 'bg-[#24272D] text-[#A8A0C8] font-semibold'
-                    : isHighlighted
+                className={`px-3.5 py-2 text-sm flex items-center justify-between gap-2 cursor-pointer transition-colors ${isSelected
+                  ? 'bg-[#24272D] text-[#A8A0C8] font-semibold'
+                  : isHighlighted
                     ? 'bg-[#24272D]/80 text-[#F2F2F3]'
                     : 'text-[#A3A6AD] hover:text-[#F2F2F3]'
-                }`}
+                  }`}
               >
                 <span className="truncate">{opt.label}</span>
                 {isSelected && <Check className="h-4 w-4 text-[#A8A0C8] shrink-0" />}

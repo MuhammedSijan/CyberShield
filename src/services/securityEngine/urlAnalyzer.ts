@@ -1,69 +1,61 @@
+import { parse as parseTld } from 'tldts';
 import type { SecurityAuditResult, SecurityFinding } from './types';
 import { assessRisk } from './riskEngine';
+import { runSecurityRules } from './core/ruleRunner';
+import {
+  URL_RULES_VERSION,
+  URL_SECURITY_RULES,
+  type UrlInspectionContext,
+} from './rules/url/urlRules';
 
-const TARGETED_BRANDS = [
-  { name: 'paypal', variants: ['paypa1', 'paypai', 'pay-pal', 'paypal-secure', 'paypal-update', 'paypal-verify'] },
-  { name: 'google', variants: ['g00gle', 'g0ogle', 'googie', 'google-security', 'google-verify', 'accounts-google'] },
-  { name: 'microsoft', variants: ['micr0soft', 'micro-soft', 'microsoft-verify', 'msft-login', 'office365-login'] },
-  { name: 'apple', variants: ['app1e', 'apple-id-verify', 'apple-security', 'icloud-verify'] },
-  { name: 'amazon', variants: ['amaz0n', 'amazon-support', 'amazon-security', 'amzn-verify'] },
-  { name: 'netflix', variants: ['netfl1x', 'netfiix', 'netflix-verify', 'netflix-billing'] },
-  { name: 'facebook', variants: ['faceb00k', 'face-book', 'fb-security'] },
-  { name: 'chase', variants: ['chase-banking', 'chase-verify', 'chase-security'] },
-];
+function isPrivateOrReservedIpAddress(hostname: string): boolean {
+  const clean = hostname.replace(/^\[|\]$/g, '').toLowerCase();
 
-const STANDARD_PORTS = new Set(['80', '443']);
-const HIGH_RISK_PORTS = new Set(['21', '22', '23', '25', '110', '135', '139', '445', '1433', '3389']);
-
-const SUSPICIOUS_PATH_KEYWORDS = [
-  'login', 'signin', 'verify', 'verification', 'update-account', 'billing',
-  'secure-portal', 'confirm', 'suspend', 'unlock', 'recovery', 'webscr',
-];
-
-const REDIRECT_PARAM_NAMES = new Set([
-  'redirect', 'redirect_uri', 'redirect_url', 'next', 'url', 'target', 'dest',
-  'destination', 'return', 'returnurl', 'return_to', 'continue', 'goto', 'out',
-]);
-
-const SENSITIVE_PARAM_NAMES = new Set([
-  'password', 'passwd', 'pwd', 'secret', 'token', 'access_token', 'api_key',
-  'apikey', 'auth', 'session', 'sessionid', 'otp', 'pin',
-]);
-
-function parseDomainParts(hostname: string): { subdomain: string; apexDomain: string; tld: string } {
-  const parts = hostname.toLowerCase().split('.');
-  if (parts.length <= 1) {
-    return { subdomain: '', apexDomain: hostname, tld: '' };
+  if (clean === '127.0.0.1' || clean === '0.0.0.0' || clean === '::1' || clean === 'localhost') {
+    return true;
   }
-
-  const multiPartTlds = ['co.uk', 'gov.uk', 'ac.uk', 'com.au', 'net.au', 'co.nz', 'co.jp', 'com.br', 'co.in'];
-  const lastTwo = parts.slice(-2).join('.');
-
-  let apexLength = 2;
-  if (multiPartTlds.includes(lastTwo) && parts.length > 2) {
-    apexLength = 3;
+  if (/^10\./.test(clean) || /^127\./.test(clean) || /^192\.168\./.test(clean) || /^169\.254\./.test(clean)) {
+    return true;
   }
-
-  const apexParts = parts.slice(-apexLength);
-  const subdomainParts = parts.slice(0, -apexLength);
-
-  return {
-    subdomain: subdomainParts.join('.'),
-    apexDomain: apexParts.join('.'),
-    tld: apexParts.slice(1).join('.'),
-  };
+  if (/^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(clean)) {
+    return true;
+  }
+  if (clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('fe80:')) {
+    return true;
+  }
+  return false;
 }
 
 /**
- * Evidence-based local URL Safety Analyzer.
- * External VirusTotal reputation checks are merged separately via riskEngine.mergeExternalVerification.
+ * Strips embedded credentials and redacts sensitive query tokens before
+ * passing a URL to external reputation proxies.
+ */
+export function sanitizeUrlForExternalLookup(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    u.username = '';
+    u.password = '';
+    const sensitive = ['password', 'passwd', 'pwd', 'secret', 'token', 'access_token', 'api_key', 'apikey', 'otp', 'pin'];
+    for (const key of sensitive) {
+      if (u.searchParams.has(key)) {
+        u.searchParams.set(key, 'REDACTED');
+      }
+    }
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+/**
+ * Evidence-based local URL Safety Analyzer powered by Mozilla Public Suffix List (tldts)
+ * and modular versioned rule execution.
  */
 export function analyzeUrlSafety(rawInput: string): SecurityAuditResult {
-  const findings: SecurityFinding[] = [];
   const limitations: string[] = [
-    'Local structural, protocol, and heuristic inspection performed in browser memory without visiting the target.',
-    'HTTPS encryption only protects transport in transit and is NOT proof that a website is legitimate or safe.',
-    'Live HTTP redirect chains and TLS certificate issuer validation cannot be performed from the browser sandbox due to CORS isolation.',
+    'Local structural, Public Suffix List, homoglyph, and heuristic analysis runs in browser memory sandbox without opening the target.',
+    'HTTPS encryption only protects transport in transit and is NOT proof that a site is safe or trustworthy.',
+    'Live HTTP redirect chains cannot be probed safely from browser CORS without SSRF-protected server inspection.',
   ];
 
   const trimmed = rawInput.trim();
@@ -73,14 +65,21 @@ export function analyzeUrlSafety(rawInput: string): SecurityAuditResult {
       toolId: 'url-analyzer',
       toolName: 'URL Safety Analyzer',
       inputType: 'url',
+      assessmentKind: 'threat',
       inputSummary: 'Empty input',
       overallStatus: 'failed',
       riskLevel: 'Analysis failed',
+      displayClassification: 'Analysis failed',
       riskScore: 0,
-      confidence: 100,
+      confidence: 0,
+      ruleEngineVersion: URL_RULES_VERSION,
+      checkCoverage: { completed: [], unavailable: [], notApplicable: ['VirusTotal lookup'] },
       findings: [
         {
           id: 'err_empty',
+          ruleId: 'url.validation.empty',
+          ruleVersion: URL_RULES_VERSION,
+          category: 'url',
           title: 'Empty URL Provided',
           description: 'No URL text was provided for inspection.',
           severity: 'info',
@@ -107,29 +106,42 @@ export function analyzeUrlSafety(rawInput: string): SecurityAuditResult {
   try {
     if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
       if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
-        findings.push({
-          id: 'proto_dangerous_scheme',
-          title: 'Executable or Local URI Scheme Detected',
-          description: 'The input uses a potentially dangerous URI scheme (javascript:, data:, vbscript:, or file:) capable of executing code or accessing local resources.',
-          severity: 'critical',
-          source: 'deterministic',
-          evidence: trimmed.split(':')[0],
+        const schemeFindings: SecurityFinding[] = [
+          {
+            id: 'proto_dangerous_scheme',
+            ruleId: 'url.protocol.dangerous_scheme',
+            ruleVersion: URL_RULES_VERSION,
+            category: 'url',
+            title: 'Executable or Local URI Scheme Detected',
+            description: 'The input uses a potentially dangerous URI scheme (javascript:, data:, vbscript:, or file:) capable of executing code or reading local paths.',
+            severity: 'critical',
+            source: 'deterministic',
+            evidence: trimmed.split(':')[0],
+          },
+        ];
+        const assessed = assessRisk({
+          findings: schemeFindings,
+          completedChecks: ['URI scheme validation'],
+          notApplicableChecks: ['External domain/reputation lookup'],
         });
-        const assessed = assessRisk({ findings });
         return {
           toolId: 'url-analyzer',
           toolName: 'URL Safety Analyzer',
           inputType: 'url',
+          assessmentKind: 'threat',
           inputSummary: trimmed.length > 70 ? `${trimmed.substring(0, 67)}...` : trimmed,
           overallStatus: assessed.overallStatus,
           riskLevel: assessed.riskLevel,
+          displayClassification: assessed.displayClassification,
           riskScore: assessed.riskScore,
-          confidence: 95,
-          findings,
+          confidence: assessed.confidence,
+          ruleEngineVersion: URL_RULES_VERSION,
+          checkCoverage: assessed.checkCoverage,
+          findings: schemeFindings,
           recommendedActions: ['Do not open or paste this URI into a browser address bar.'],
           analysisLimitations: limitations,
           externalVerificationPerformed: false,
-          externalVerificationStatus: 'Not applicable for non-HTTP scheme',
+          externalVerificationStatus: 'Not applicable for non-HTTP URI scheme',
           externalVerification: {
             provider: 'None',
             status: 'not-applicable',
@@ -149,14 +161,21 @@ export function analyzeUrlSafety(rawInput: string): SecurityAuditResult {
       toolId: 'url-analyzer',
       toolName: 'URL Safety Analyzer',
       inputType: 'url',
+      assessmentKind: 'threat',
       inputSummary: trimmed.length > 60 ? `${trimmed.substring(0, 60)}...` : trimmed,
       overallStatus: 'failed',
       riskLevel: 'Analysis failed',
+      displayClassification: 'Analysis failed',
       riskScore: 0,
-      confidence: 95,
+      confidence: 0,
+      ruleEngineVersion: URL_RULES_VERSION,
+      checkCoverage: { completed: ['RFC 3986 URL parser'], unavailable: [], notApplicable: ['VirusTotal lookup'] },
       findings: [
         {
           id: 'url_syntax_invalid',
+          ruleId: 'url.validation.syntax',
+          ruleVersion: URL_RULES_VERSION,
+          category: 'url',
           title: 'Malformed URL Syntax',
           description: `The supplied URL string could not be parsed according to RFC 3986 standards: ${message}.`,
           severity: 'medium',
@@ -189,6 +208,15 @@ export function analyzeUrlSafety(rawInput: string): SecurityAuditResult {
   const pathname = parsedUrl.pathname;
   const search = parsedUrl.search;
 
+  const isIpv4 = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(hostname);
+  const isIpv6 = /^\[?[a-fA-F0-9:]+\]?$/.test(hostname) && hostname.includes(':');
+  const isPrivateOrLoopbackIp = isPrivateOrReservedIpAddress(hostname);
+
+  const pslInfo = parseTld(hostname);
+  const apexDomain = pslInfo.domain || hostname;
+  const subdomain = pslInfo.subdomain || '';
+  const publicSuffix = pslInfo.publicSuffix || '';
+
   let safeInputSummary = trimmed;
   if (username || password) {
     safeInputSummary = `${protocol}//[REDACTED_AUTH]@${hostname}${port ? `:${port}` : ''}${pathname}${search}`;
@@ -197,246 +225,51 @@ export function analyzeUrlSafety(rawInput: string): SecurityAuditResult {
     safeInputSummary = `${safeInputSummary.substring(0, 72)}...`;
   }
 
-  // 1. Protocol Inspection (HTTPS is never treated as proof of safety)
-  if (protocol === 'http:' && hasExplicitProtocol) {
-    findings.push({
-      id: 'proto_http_unencrypted',
-      title: 'Unencrypted HTTP Protocol',
-      description: 'The URL uses unencrypted HTTP. Data sent to this site can be intercepted or modified in transit.',
-      severity: 'low',
-      source: 'deterministic',
-      evidence: protocol,
-    });
-  } else if (protocol !== 'http:' && protocol !== 'https:') {
-    findings.push({
-      id: 'proto_non_standard',
-      title: `Non-Web Protocol (${protocol})`,
-      description: `The URL specifies a non-standard protocol (${protocol}). Verify your system handles it safely.`,
-      severity: 'medium',
-      source: 'deterministic',
-      evidence: protocol,
-    });
-  }
+  const ctx: UrlInspectionContext = {
+    rawInput: trimmed,
+    normalizedUrl: parsedUrl.toString(),
+    protocol,
+    hasExplicitProtocol,
+    hostname,
+    port,
+    username,
+    password,
+    pathname,
+    search,
+    searchParams: parsedUrl.searchParams,
+    subdomain,
+    apexDomain,
+    publicSuffix,
+    isIcann: Boolean(pslInfo.isIcann),
+    isIpv4,
+    isIpv6,
+    isPrivateOrLoopbackIp,
+  };
 
-  // 2. Embedded Credentials Check
-  if (username || password) {
-    findings.push({
-      id: 'cred_embedded_url',
-      title: 'URL Contains Embedded Authentication Credentials',
-      description: 'The URL includes userinfo (@) credentials. Phishing attacks use userinfo syntax (e.g., https://bank.com@attacker.tld) to obscure the true destination host.',
-      severity: 'high',
-      source: 'deterministic',
-      evidence: `${username ? `user=${username}` : ''}${password ? ';pass=[REDACTED]' : ''}`,
-    });
-  }
+  const ruleRun = runSecurityRules(URL_SECURITY_RULES, ctx);
 
-  // 3. Port Inspection
-  if (port) {
-    if (HIGH_RISK_PORTS.has(port)) {
-      findings.push({
-        id: 'port_high_risk',
-        title: `High-Risk Network Port (${port})`,
-        description: `The URL explicitly targets port ${port}, typically reserved for administrative or file-transfer services rather than standard web browsing.`,
-        severity: 'high',
-        source: 'deterministic',
-        evidence: `Port: ${port}`,
-      });
-    } else if (!STANDARD_PORTS.has(port)) {
-      findings.push({
-        id: 'port_unusual',
-        title: `Non-Standard Web Port (${port})`,
-        description: `The URL connects to port ${port} instead of standard ports 80 or 443.`,
-        severity: 'low',
-        source: 'deterministic',
-        evidence: `Port: ${port}`,
-      });
+  // Preserve rule finding IDs cleanly while avoiding stacking low keywords over high findings
+  const filteredFindings = ruleRun.findings.filter((f) => {
+    if (f.ruleId === 'url.path.action_keywords') {
+      const hasStronger = ruleRun.findings.some(
+        (other) => other.severity === 'high' || other.severity === 'critical'
+      );
+      return !hasStronger;
     }
-  }
-
-  // 4. IP-Based Hostname Inspection
-  const isIpv4 = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(hostname);
-  const isIpv6 = /^\[?[a-fA-F0-9:]+\]?$/.test(hostname) && hostname.includes(':');
-
-  if (isIpv4 || isIpv6) {
-    const isPrivateIpv4 =
-      isIpv4 &&
-      (hostname.startsWith('10.') ||
-        hostname.startsWith('192.168.') ||
-        /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname) ||
-        hostname === '127.0.0.1');
-
-    if (isPrivateIpv4) {
-      findings.push({
-        id: 'host_private_ip',
-        title: 'Local / Private Network IP Address',
-        description: 'The URL points to an internal private network address (RFC 1918 / loopback).',
-        severity: 'info',
-        source: 'deterministic',
-        evidence: hostname,
-      });
-    } else {
-      findings.push({
-        id: 'host_raw_ip',
-        title: 'Direct Numeric IP Address Host',
-        description: 'The URL connects directly to a numeric IP address rather than a registered domain name, which is frequently used to evade domain-based reputation filters.',
-        severity: 'medium',
-        source: 'heuristic',
-        evidence: hostname,
-      });
-    }
-  }
-
-  // 5. Domain Parsing & Deceptive Subdomains
-  const { subdomain, apexDomain } = parseDomainParts(hostname);
-
-  if (subdomain && !isIpv4 && !isIpv6) {
-    const subParts = subdomain.split('.');
-
-    if (subParts.length >= 3) {
-      findings.push({
-        id: 'host_excessive_subdomains',
-        title: `Deep Subdomain Structure (${subParts.length} levels)`,
-        description: `The hostname nests ${subParts.length} subdomain levels before the apex domain "${apexDomain}", a pattern often used to push the real domain out of mobile address bars.`,
-        severity: 'low',
-        source: 'heuristic',
-        evidence: `Subdomain: ${subdomain}`,
-      });
-    }
-
-    for (const brand of TARGETED_BRANDS) {
-      const brandPattern = new RegExp(`\\b${brand.name}\\b`, 'i');
-      if (brandPattern.test(subdomain) && !apexDomain.includes(brand.name)) {
-        findings.push({
-          id: `deceptive_subdomain_${brand.name}`,
-          title: `Deceptive Subdomain: Brand Impersonation (${brand.name})`,
-          description: `The subdomain references "${brand.name}", but the registered apex domain is "${apexDomain}".`,
-          severity: 'high',
-          source: 'heuristic',
-          evidence: `Subdomain: ${subdomain} vs Apex: ${apexDomain}`,
-        });
-      }
-    }
-  }
-
-  // 6. Lookalike Domain / Typosquatting Analysis (Apex Domain)
-  const lowerApex = apexDomain.toLowerCase();
-  for (const brand of TARGETED_BRANDS) {
-    for (const variant of brand.variants) {
-      if (lowerApex.includes(variant)) {
-        findings.push({
-          id: `typosquatting_${brand.name}`,
-          title: `Lookalike Domain Pattern Target: ${brand.name.toUpperCase()}`,
-          description: `The apex domain "${apexDomain}" matches typosquatting/lookalike variant "${variant}" targeting "${brand.name}".`,
-          severity: 'high',
-          source: 'heuristic',
-          evidence: `Detected "${variant}" in "${apexDomain}"`,
-        });
-        break;
-      }
-    }
-  }
-
-  // 7. Internationalized Domain Names (IDN / Punycode) & Non-ASCII Homoglyphs
-  if (hostname.includes('xn--')) {
-    findings.push({
-      id: 'idn_punycode',
-      title: 'Internationalized Domain Name (Punycode)',
-      description: 'The domain uses Punycode ("xn--"), encoding non-ASCII characters. Attackers sometimes abuse homoglyph characters (e.g., Cyrillic) to visually mimic trusted brands.',
-      severity: 'medium',
-      source: 'deterministic',
-      evidence: hostname,
-    });
-  } else if (Array.from(rawInput).some((ch) => ch.charCodeAt(0) > 127)) {
-    findings.push({
-      id: 'idn_unicode_chars',
-      title: 'Non-ASCII Characters in URL',
-      description: 'The URL contains non-ASCII Unicode characters that may represent an internationalized domain or homoglyph spoofing attempt.',
-      severity: 'medium',
-      source: 'deterministic',
-      evidence: hostname,
-    });
-  }
-
-  // 8. Suspicious URL Parameters (Open Redirects, Exposed Tokens, Encoded Payloads)
-  if (search) {
-    const params = parsedUrl.searchParams;
-    const redirectHits: string[] = [];
-    const sensitiveHits: string[] = [];
-
-    params.forEach((value, key) => {
-      const kLower = key.toLowerCase();
-      if (REDIRECT_PARAM_NAMES.has(kLower) && /https?:\/\/|\/\/|www\./i.test(value)) {
-        redirectHits.push(`${key}=${value.substring(0, 60)}`);
-      }
-      if (SENSITIVE_PARAM_NAMES.has(kLower) && value.length > 0) {
-        sensitiveHits.push(key);
-      }
-    });
-
-    if (redirectHits.length > 0) {
-      findings.push({
-        id: 'param_open_redirect',
-        title: 'Embedded Redirect Parameter in Query String',
-        description: 'The URL contains a redirect/callback parameter pointing to another URL. Open redirects are frequently abused to bounce users from trusted domains to phishing pages.',
-        severity: 'medium',
-        source: 'heuristic',
-        evidence: redirectHits.slice(0, 2).join('; '),
-      });
-    }
-
-    if (sensitiveHits.length > 0) {
-      findings.push({
-        id: 'param_sensitive_query',
-        title: 'Sensitive Credential/Token Parameter in URL Query',
-        description: 'Passing passwords, secrets, or session tokens in URL query parameters exposes them in browser history, server logs, and HTTP Referer headers.',
-        severity: 'medium',
-        source: 'deterministic',
-        evidence: `Parameters: ${sensitiveHits.join(', ')}`,
-      });
-    }
-  }
-
-  // 9. Suspicious Phishing Keywords in Untrusted Host/Path
-  const pathAndHost = `${hostname}${pathname}`.toLowerCase();
-  const matchedKeywords = SUSPICIOUS_PATH_KEYWORDS.filter((kw) => pathAndHost.includes(kw));
-  if (matchedKeywords.length >= 2 && !findings.some((f) => f.severity === 'high' || f.severity === 'critical')) {
-    findings.push({
-      id: 'url_suspicious_keywords',
-      title: 'Multiple Credential/Action Keywords in URL',
-      description: `The URL combines multiple account-action terms (${matchedKeywords.slice(0, 4).join(', ')}), which warrants verifying domain ownership before entering credentials.`,
-      severity: 'low',
-      source: 'heuristic',
-      evidence: matchedKeywords.slice(0, 4).join(', '),
-    });
-  }
-
-  // 10. Null Bytes & Heavy Percent-Encoding
-  if (/%00/i.test(rawInput)) {
-    findings.push({
-      id: 'enc_null_byte',
-      title: 'Null Byte Injection Marker (%00)',
-      description: 'The URL contains an encoded null byte (%00), often used in path traversal or parser-confusion attacks.',
-      severity: 'critical',
-      source: 'deterministic',
-      evidence: '%00 detected in URL',
-    });
-  } else if (/(%[0-9a-fA-F]{2}){6,}/.test(rawInput)) {
-    findings.push({
-      id: 'enc_excessive_hex',
-      title: 'Heavily Encoded URL String',
-      description: 'The URL contains dense percent-encoding sequences that can obscure the destination path or query payload.',
-      severity: 'low',
-      source: 'heuristic',
-      evidence: 'Dense percent-encoded hex sequence',
-    });
-  }
+    return true;
+  });
 
   const assessed = assessRisk({
-    findings,
+    findings: filteredFindings,
+    completedChecks: [
+      'RFC 3986 structural parsing',
+      'Public Suffix List (tldts) domain boundaries',
+      `Local URL rules (${ruleRun.executedRuleCount} checks)`,
+    ],
     externalVerification: {
       provider: 'VirusTotal',
       status: 'not-applicable',
-      summary: 'Local static URL inspection only (external lookup pending or not requested).',
+      summary: 'Local static URL inspection complete (external reputation check pending or not requested).',
     },
   });
 
@@ -444,46 +277,54 @@ export function analyzeUrlSafety(rawInput: string): SecurityAuditResult {
   if (assessed.riskLevel === 'High risk' || assessed.riskLevel === 'Confirmed malicious') {
     recommendedActions.push('Do NOT enter credentials, personal data, or payment information on this URL.');
     recommendedActions.push('Navigate to the intended service manually via a trusted bookmark or search.');
-    if (findings.some((f) => f.id.startsWith('deceptive_subdomain') || f.id.startsWith('typosquatting'))) {
-      recommendedActions.push('Compare the registered apex domain carefully against the official organization domain.');
+    if (filteredFindings.some((f) => f.ruleId?.includes('impersonation'))) {
+      recommendedActions.push(`Compare registered apex domain "${apexDomain}" against the official organization domain.`);
     }
   } else if (assessed.riskLevel === 'Suspicious') {
     recommendedActions.push(`Verify that "${apexDomain}" is the official domain before authenticating or submitting data.`);
-    recommendedActions.push('Inspect any redirect query parameters before clicking.');
+    recommendedActions.push('Inspect any redirect parameters or URL shorteners before following.');
   } else if (assessed.riskLevel === 'Low risk') {
-    if (findings.some((f) => f.id === 'proto_http_unencrypted')) {
+    if (filteredFindings.some((f) => f.ruleId === 'url.protocol.http_unencrypted')) {
       recommendedActions.push('Avoid submitting sensitive information over unencrypted HTTP.');
     }
-    recommendedActions.push('Confirm domain legitimacy independently; HTTPS alone does not guarantee site trustworthiness.');
+    recommendedActions.push('Confirm domain legitimacy independently; HTTPS alone does not guarantee safety.');
   } else {
-    recommendedActions.push('No obvious structural anomalies were flagged locally.');
-    recommendedActions.push('Always verify the apex domain and combine local checks with VirusTotal reputation results when online.');
+    recommendedActions.push('No obvious structural anomalies detected locally.');
+    recommendedActions.push('Verify the registered apex domain and combine local checks with external reputation telemetry.');
   }
 
   return {
     toolId: 'url-analyzer',
     toolName: 'URL Safety Analyzer',
     inputType: 'url',
+    assessmentKind: 'threat',
     inputSummary: safeInputSummary,
     overallStatus: assessed.overallStatus,
     riskLevel: assessed.riskLevel,
+    displayClassification: assessed.displayClassification,
     riskScore: assessed.riskScore,
     confidence: assessed.confidence,
-    findings,
+    ruleEngineVersion: URL_RULES_VERSION,
+    checkCoverage: assessed.checkCoverage,
+    findings: filteredFindings,
     recommendedActions,
     analysisLimitations: limitations,
     externalVerificationPerformed: false,
-    externalVerificationStatus: 'Local analysis completed; external VirusTotal lookup not yet run.',
+    externalVerificationStatus: 'Local analysis completed; external reputation lookup pending or unavailable.',
     timestamp: new Date().toISOString(),
     rawDetails: {
-      normalizedUrl: parsedUrl.toString(),
+      normalizedUrl: sanitizeUrlForExternalLookup(parsedUrl.toString()),
       hostname,
       protocol,
       port: port || (protocol === 'https:' ? '443' : '80'),
       subdomain,
       apexDomain,
+      publicSuffix,
+      isIcann: ctx.isIcann,
       hasExplicitProtocol,
       isIpAddress: isIpv4 || isIpv6,
+      isPrivateOrLoopbackIp,
+      executedRuleCount: ruleRun.executedRuleCount,
       scoreBreakdown: assessed.scoreBreakdown,
     },
   };

@@ -1,141 +1,27 @@
-import type { FindingSeverity, SecurityAuditResult, SecurityFinding } from './types';
-import { assessRisk } from './riskEngine';
-
-interface SecretPatternRule {
-  id: string;
-  name: string;
-  regex: RegExp;
-  severity: FindingSeverity;
-  remediation: string;
-  isPrivateKey?: boolean;
-}
-
-const SECRET_PATTERNS: SecretPatternRule[] = [
-  {
-    id: 'secret_private_key',
-    name: 'Private Cryptographic Key Block',
-    regex: /-----BEGIN\s+(?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/g,
-    severity: 'critical',
-    remediation: 'Immediately revoke and regenerate this private key pair; never commit private keys to source code or config repositories.',
-    isPrivateKey: true,
-  },
-  {
-    id: 'secret_aws_access_key',
-    name: 'AWS Access Key ID',
-    regex: /\b((?:AKIA|ASIA|AROA|AIDA)[0-9A-Z]{16})\b/g,
-    severity: 'critical',
-    remediation: 'Deactivate and rotate the IAM access key in AWS Console immediately and audit CloudTrail logs for unauthorized usage.',
-  },
-  {
-    id: 'secret_google_api_key',
-    name: 'Google / Firebase API Key',
-    regex: /\b(AIza[0-9A-Za-z\-_]{35})\b/g,
-    severity: 'high',
-    remediation: 'Restrict API key referrers/APIs or rotate the key in Google Cloud Console; move private AI/server keys to backend secrets.',
-  },
-  {
-    id: 'secret_openai_key',
-    name: 'OpenAI API Key',
-    regex: /\b(sk-(?:proj-)?[A-Za-z0-9_-]{20,})\b/g,
-    severity: 'critical',
-    remediation: 'Revoke this OpenAI API key in your OpenAI dashboard immediately and generate a new server-only key.',
-  },
-  {
-    id: 'secret_github_token',
-    name: 'GitHub Personal / OAuth Token',
-    regex: /\b((?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})\b/g,
-    severity: 'critical',
-    remediation: 'Revoke the GitHub token in GitHub Developer Settings immediately and review repository audit logs.',
-  },
-  {
-    id: 'secret_stripe_key',
-    name: 'Stripe Secret / Restricted Key',
-    regex: /\b((?:sk|rk)_(?:live|test)_[0-9a-zA-Z]{16,})\b/g,
-    severity: 'critical',
-    remediation: 'Roll the Stripe key immediately in the Stripe Dashboard and verify recent charges/webhooks.',
-  },
-  {
-    id: 'secret_slack_token',
-    name: 'Slack API / Bot Token',
-    regex: /\b(xox[baprs]-[0-9]{8,}-[0-9A-Za-z-]{10,})\b/g,
-    severity: 'high',
-    remediation: 'Revoke the Slack app token in Slack App Management and reinstall with rotated credentials.',
-  },
-  {
-    id: 'secret_db_connection_uri',
-    name: 'Database Connection URI with Credentials',
-    regex: /\b((?:postgres(?:ql)?|mongodb(?:\+srv)?|mysql|redis|amqp):\/\/[^:\s"']+:[^@\s"']+@[^\s"']+)/gi,
-    severity: 'critical',
-    remediation: 'Rotate the database user password immediately and store connection strings in secret managers or backend environment variables.',
-  },
-  {
-    id: 'secret_bearer_token',
-    name: 'Hardcoded Bearer / Authorization Token',
-    regex: /Authorization\s*[:=]\s*["']?Bearer\s+([A-Za-z0-9\-._~+/]+=*)/gi,
-    severity: 'high',
-    remediation: 'Remove hardcoded authorization tokens from code and inject them dynamically at runtime from secure storage.',
-  },
-  {
-    id: 'secret_jwt_token',
-    name: 'Exposed JSON Web Token (JWT)',
-    regex: /\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b/g,
-    severity: 'medium',
-    remediation: 'Invalidate active user sessions if this JWT contains sensitive claims or long-lived refresh privileges.',
-  },
-  {
-    id: 'secret_generic_assignment',
-    name: 'Generic Secret / Credential Assignment',
-    regex: /\b([A-Z0-9_]*(?:API_KEY|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|PRIVATE_KEY|CLIENT_SECRET|DB_PASSWORD|PASSWORD|SECRET)[A-Z0-9_]*)\s*[:=]\s*["']([^"'\r\n]{6,})["']/gi,
-    severity: 'high',
-    remediation: 'Replace hardcoded credential literals with environment variable references and rotate any exposed values.',
-  },
-];
-
-const PLACEHOLDER_VALUE_PATTERNS = [
-  /^your[_-]/i,
-  /^example/i,
-  /^replace[_-]/i,
-  /^changeme$/i,
-  /^placeholder/i,
-  /^dummy/i,
-  /^test[_-]?key$/i,
-  /^\*+$/,
-  /^x+$/i,
-  /^<.+>$/,
-];
-
-function maskSecretValue(raw: string, isPrivateKey = false): string {
-  if (isPrivateKey) {
-    return '[PRIVATE KEY HEADER REDACTED]';
-  }
-  const trimmed = raw.trim();
-  if (trimmed.length <= 8) {
-    return `${trimmed.slice(0, 2)}****`;
-  }
-  if (trimmed.length <= 14) {
-    return `${trimmed.slice(0, 3)}****${trimmed.slice(-2)}`;
-  }
-  return `${trimmed.slice(0, 4)}****...****${trimmed.slice(-4)}`;
-}
-
-function getLineAndColumn(text: string, index: number): { line: number; column: number } {
-  const before = text.slice(0, index);
-  const lines = before.split(/\r\n|\r|\n/);
-  const line = lines.length;
-  const column = (lines[lines.length - 1]?.length ?? 0) + 1;
-  return { line, column };
-}
+import type {
+  FindingSeverity,
+  RiskLevel,
+  SecretExposureLevel,
+  SecretExposureMetrics,
+  SecurityAuditResult,
+  SecurityFinding,
+} from './types';
+import {
+  SECRET_RULES_VERSION,
+  runSecretDetectionRules,
+} from './rules/secrets/secretRules';
 
 /**
- * Local API Key & Secret Detector.
- * Strictly masks all matched secrets and never includes raw secret values in returned findings or summaries.
+ * Local API Key & Secret Detector (v2.1).
+ * Supports quoted & unquoted .env assignments, YAML/JSON/JS/TS configs, provider patterns,
+ * AWS key-pair correlation, public Firebase config distinction, and high-entropy value scanning.
+ * Strictly masks secrets locally and never attempts external authentication/probing.
  */
 export function analyzeSecretsInText(rawText: string): SecurityAuditResult {
-  const findings: SecurityFinding[] = [];
   const limitations: string[] = [
-    'Pattern-based credential scanning runs 100% locally in browser memory.',
-    'Raw detected secrets are immediately masked and are NEVER sent to AI services or saved in Firestore history.',
-    'Custom proprietary token formats without recognizable prefixes or assignment keys may not be matched.',
+    'Pattern and entropy inspection runs 100% locally in browser memory; raw secrets never leave your device.',
+    'Credential validity is NEVER tested or probed against third-party APIs; matches indicate format/context exposure only.',
+    'Public client SDK identifiers (such as Firebase browser Web API keys) are distinguished from private backend secrets.',
   ];
 
   const text = rawText;
@@ -144,115 +30,198 @@ export function analyzeSecretsInText(rawText: string): SecurityAuditResult {
       toolId: 'secret-detector',
       toolName: 'API Key & Secret Detector',
       inputType: 'secret',
+      assessmentKind: 'secret-exposure',
       inputSummary: 'Empty snippet',
       overallStatus: 'failed',
       riskLevel: 'Analysis failed',
+      displayClassification: 'Analysis failed',
       riskScore: 0,
-      confidence: 100,
+      confidence: 0,
+      ruleEngineVersion: SECRET_RULES_VERSION,
+      checkCoverage: {
+        completed: [],
+        unavailable: [],
+        notApplicable: ['Live credential validation (prohibited by safety policy)'],
+      },
       findings: [
         {
-          id: 'err_empty_snippet',
+          id: 'secret.empty_input',
+          ruleId: 'secret.empty_input',
+          ruleVersion: SECRET_RULES_VERSION,
+          category: 'secrets',
           title: 'Empty Code or Configuration Input',
-          description: 'Paste code, .env content, or JSON/YAML configuration text to scan for exposed credentials.',
+          description: 'Paste .env content, JSON/YAML config, or source code—or load a local config file—to inspect.',
           severity: 'info',
           source: 'deterministic',
         },
       ],
-      recommendedActions: ['Paste configuration text or source code to scan for hardcoded secrets.'],
+      recommendedActions: ['Provide configuration text or a file snippet to check locally.'],
       analysisLimitations: limitations,
       externalVerificationPerformed: false,
-      externalVerificationStatus: 'Not applicable (local-only secret scanner)',
+      externalVerificationStatus: 'Not applicable (local-only detector)',
       timestamp: new Date().toISOString(),
       errorReason: 'Empty input text',
     };
   }
 
   const lineCount = text.split(/\r\n|\r|\n/).length;
-  const seenLocations = new Set<string>();
+  const rawMatches = runSecretDetectionRules(text);
 
-  for (const rule of SECRET_PATTERNS) {
-    rule.regex.lastIndex = 0;
-    let match: RegExpExecArray | null;
+  const severityCounts: Record<FindingSeverity, number> = {
+    critical: 0,
+    high: 0,
+    medium: 0,
+    low: 0,
+    info: 0,
+  };
 
-    while ((match = rule.regex.exec(text)) !== null) {
-      const fullMatch = match[0];
-      const capturedSecret = match[2] ?? match[1] ?? fullMatch;
+  const uniqueFingerprints = new Set<string>();
+  let pairedCredentialsCount = 0;
+  let publicConfigCount = 0;
 
-      // Skip obvious documentation placeholders in generic assignment checks
-      if (
-        rule.id === 'secret_generic_assignment' &&
-        PLACEHOLDER_VALUE_PATTERNS.some((p) => p.test(capturedSecret.trim()))
-      ) {
-        continue;
-      }
+  const findings: SecurityFinding[] = rawMatches.slice(0, 30).map((m, idx) => {
+    severityCounts[m.severity] += 1;
+    uniqueFingerprints.add(m.normalizedValueHashKey);
+    if (m.credentialContext === 'credential-pair') pairedCredentialsCount += 1;
+    if (m.credentialContext === 'public-client-config') publicConfigCount += 1;
 
-      const { line, column } = getLineAndColumn(text, match.index);
-      const locKey = `${line}:${column}`;
-      if (seenLocations.has(locKey)) {
-        continue;
-      }
-      seenLocations.add(locKey);
-
-      const masked =
-        rule.id === 'secret_generic_assignment'
-          ? `${match[1]}=${maskSecretValue(capturedSecret)}`
-          : maskSecretValue(capturedSecret, rule.isPrivateKey);
-
-      findings.push({
-        id: `${rule.id}_${line}_${column}`,
-        title: rule.name,
-        description: `Potential ${rule.name.toLowerCase()} detected at Line ${line}, Column ${column}. Exposed credentials in client bundles, logs, or repositories can lead to unauthorized account or infrastructure access.`,
-        severity: rule.severity,
-        source: 'deterministic',
-        location: `Line ${line}, Col ${column}`,
-        evidence: `Masked match: ${masked}`,
-        remediation: rule.remediation,
-      });
-
-      if (findings.length >= 25) break;
-    }
-    if (findings.length >= 25) break;
-  }
-
-  const assessed = assessRisk({
-    findings,
-    externalVerification: {
-      provider: 'None',
-      status: 'not-applicable',
-      summary: 'Secrets are inspected strictly locally; never transmitted externally.',
-    },
+    return {
+      id: `${m.ruleId}_${m.line}_${m.column}_${idx + 1}`,
+      ruleId: m.ruleId,
+      ruleVersion: m.ruleVersion,
+      category: 'secrets',
+      title: m.isDuplicateValue ? `${m.name} (Duplicate Value)` : m.name,
+      description: m.description,
+      severity: m.severity,
+      source: m.ruleId === 'secret.high_entropy_assignment' ? 'heuristic' : 'deterministic',
+      weight: m.isDuplicateValue ? 0 : m.weight,
+      matchConfidence: m.matchConfidence,
+      credentialContext: m.credentialContext,
+      credentialValidity: 'unverified',
+      location: `Line ${m.line}, Col ${m.column}`,
+      evidence: `Masked: ${m.maskedEvidence}`,
+      remediation: m.remediation,
+    };
   });
 
-  const recommendedActions: string[] = [];
-  if (findings.length > 0) {
-    recommendedActions.push('Immediately revoke and rotate all exposed API keys, tokens, or credentials listed above.');
-    recommendedActions.push('Move secrets into backend environment variables or a dedicated secret manager (never commit .env files or expose server secrets in VITE_* variables).');
-    recommendedActions.push('Audit git history and access logs to verify whether the exposed credentials were previously committed or accessed.');
+  // Compute exposure score suppressing duplicate copies of the exact same secret string
+  // and preventing public client config entries from elevating risk unnecessarily.
+  const privateMatches = rawMatches.filter((m) => m.credentialContext !== 'public-client-config');
+  const seenScoreKeys = new Set<string>();
+  let exposureScore = 0;
+
+  for (const m of privateMatches) {
+    if (m.isDuplicateValue) continue;
+    const key = `${m.ruleId}:${m.normalizedValueHashKey}`;
+    if (seenScoreKeys.has(key)) continue;
+    seenScoreKeys.add(key);
+    exposureScore += m.weight;
+  }
+
+  const hasCriticalPrivate = privateMatches.some((m) => m.severity === 'critical');
+  const hasHighPrivate = privateMatches.some((m) => m.severity === 'high');
+  if (hasCriticalPrivate) exposureScore = Math.max(exposureScore, 80);
+  else if (hasHighPrivate) exposureScore = Math.max(exposureScore, 50);
+
+  exposureScore = Math.min(100, Math.round(exposureScore));
+
+  let exposureLevel: SecretExposureLevel;
+  let compatRiskLevel: RiskLevel;
+  let overallStatus: SecurityAuditResult['overallStatus'];
+
+  if (privateMatches.length === 0 && publicConfigCount > 0) {
+    exposureLevel = 'Public Client Config Only';
+    compatRiskLevel = 'Low risk';
+    overallStatus = 'clean';
+    exposureScore = Math.min(12, publicConfigCount * 5);
+  } else if (privateMatches.length === 0) {
+    exposureLevel = 'No Exposed Secrets Detected';
+    compatRiskLevel = 'No obvious risk detected';
+    overallStatus = 'clean';
+  } else if (hasCriticalPrivate || exposureScore >= 75) {
+    exposureLevel = 'Critical Exposure Risk';
+    compatRiskLevel = 'High risk';
+    overallStatus = 'malicious';
+  } else if (hasHighPrivate || exposureScore >= 40) {
+    exposureLevel = 'Elevated Exposure Risk';
+    compatRiskLevel = 'High risk';
+    overallStatus = 'suspicious';
   } else {
-    recommendedActions.push('No recognized API keys, private key blocks, or credential assignments were detected.');
-    recommendedActions.push('Continue keeping private keys out of client-side code and version control.');
+    exposureLevel = 'Moderate Exposure Risk';
+    compatRiskLevel = 'Suspicious';
+    overallStatus = 'suspicious';
+  }
+
+  const secretMetrics: SecretExposureMetrics = {
+    exposureLevel,
+    exposureScore,
+    totalMatches: findings.length,
+    uniqueSecretValues: uniqueFingerprints.size,
+    pairedCredentialsCount,
+    publicConfigCount,
+    validityStatus: 'Unverified (Pattern Match Only — Never Probed)',
+    severityCounts,
+  };
+
+  const recommendedActions: string[] = [];
+  if (privateMatches.length > 0) {
+    recommendedActions.push(
+      'Treat matched private keys, tokens, and database URIs as potentially exposed: revoke and rotate them at the issuing provider.'
+    );
+    recommendedActions.push(
+      'Move credentials out of source files and client-bundled environment prefixes (such as VITE_*) into backend secret managers or unversioned server environments.'
+    );
+    recommendedActions.push(
+      'Check version control history (git log) if this snippet was previously committed; rewriting local files alone does not invalidate historical commits.'
+    );
+  } else if (publicConfigCount > 0) {
+    recommendedActions.push(
+      'Only public client SDK configuration was detected. Verify HTTP referrer/API restrictions and backend/Firestore security rules are enabled.'
+    );
+  } else {
+    recommendedActions.push(
+      'No known private key signatures, unquoted/quoted credential assignments, or high-entropy secret literals matched.'
+    );
   }
 
   return {
     toolId: 'secret-detector',
     toolName: 'API Key & Secret Detector',
     inputType: 'secret',
+    assessmentKind: 'secret-exposure',
     inputSummary: `Code/Config snippet (${lineCount} ${lineCount === 1 ? 'line' : 'lines'}, ${text.length} chars, ${findings.length} masked match${findings.length === 1 ? '' : 'es'})`,
-    overallStatus: assessed.overallStatus,
-    riskLevel: assessed.riskLevel,
-    riskScore: assessed.riskScore,
-    confidence: assessed.confidence,
+    overallStatus,
+    riskLevel: compatRiskLevel,
+    displayClassification: exposureLevel,
+    riskScore: exposureScore,
+    confidence: 100,
+    ruleEngineVersion: SECRET_RULES_VERSION,
+    secretMetrics,
+    checkCoverage: {
+      completed: [
+        'Provider token & key signatures',
+        'Quoted & unquoted .env / YAML / JSON / JS / TS assignments',
+        'Placeholder filtering & duplicate suppression',
+        'Credential-pair & public-config context correlation',
+        'Shannon entropy literal inspection',
+      ],
+      unavailable: [],
+      notApplicable: ['Active credential authentication test (prohibited for safety)'],
+    },
     findings,
     recommendedActions,
     analysisLimitations: limitations,
     externalVerificationPerformed: false,
-    externalVerificationStatus: 'Local-only scan (raw secrets never transmitted or stored).',
+    externalVerificationStatus: 'Local-only masked scan (raw secrets never transmitted or stored)',
     timestamp: new Date().toISOString(),
     rawDetails: {
       lineCount,
       charCount: text.length,
       detectedCount: findings.length,
-      scoreBreakdown: assessed.scoreBreakdown,
+      uniqueSecretValues: uniqueFingerprints.size,
+      publicConfigCount,
+      exposureLevel,
+      validityStatus: secretMetrics.validityStatus,
     },
   };
 }

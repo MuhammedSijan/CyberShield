@@ -10,6 +10,7 @@ import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { PasswordStrengthVisual } from '../components/hud/ToolHudVisuals';
 
 export const PasswordChecker: React.FC = () => {
   const [password, setPassword] = useState('');
@@ -174,11 +175,10 @@ export const PasswordChecker: React.FC = () => {
           {liveChecks.map((item) => (
             <div
               key={item.label}
-              className={`px-3 py-2 rounded border text-xs flex items-center gap-2 ${
-                item.pass
-                  ? 'bg-[#78B69A]/10 border-[#78B69A]/35 text-[#F2F2F3]'
-                  : 'bg-[#17191D] border-[#343840] text-[#747982]'
-              }`}
+              className={`px-3 py-2 rounded border text-xs flex items-center gap-2 ${item.pass
+                ? 'bg-[#78B69A]/10 border-[#78B69A]/35 text-[#F2F2F3]'
+                : 'bg-[#17191D] border-[#343840] text-[#747982]'
+                }`}
             >
               {item.pass ? (
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#78B69A] shrink-0" />
@@ -248,7 +248,11 @@ export const PasswordChecker: React.FC = () => {
             )}
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 space-y-4">
+            <PasswordStrengthVisual
+              metrics={result.passwordMetrics}
+              hasInput={Boolean(password)}
+            />
             <SecurityResultCard
               result={result}
               aiExplanation={aiExplanation}

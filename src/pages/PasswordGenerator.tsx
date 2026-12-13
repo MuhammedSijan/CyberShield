@@ -4,6 +4,7 @@ import { useToast } from '../hooks/useToast';
 import { generateSecurePassword } from '../services/securityEngine/passwordGenerator';
 import { analyzePasswordHealth } from '../services/securityEngine/passwordAnalyzer';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { KeyspaceGeneratorVisual } from '../components/hud/ToolHudVisuals';
 
 interface GeneratedCandidate {
   value: string;
@@ -42,9 +43,10 @@ export const PasswordGenerator: React.FC = () => {
           excludeAmbiguous,
         });
         const audit = analyzePasswordHealth(value);
-        const entropyBits = Number(audit.rawDetails?.entropyBits ?? 0);
+        const entropyBits = Number(audit.passwordMetrics?.entropyBits ?? audit.rawDetails?.entropyBits ?? 0);
         const strengthLabel =
-          entropyBits >= 80 ? 'Very Strong' : entropyBits >= 60 ? 'Strong' : 'Moderate';
+          audit.passwordMetrics?.strengthLabel ||
+          (entropyBits >= 80 ? 'Very Strong' : entropyBits >= 60 ? 'Strong' : 'Fair');
         list.push({ value, copied: false, entropyBits, strengthLabel });
       }
 
@@ -79,6 +81,14 @@ export const PasswordGenerator: React.FC = () => {
         subtitle="Generates unpredictable passkeys locally via crypto.getRandomValues(). Generated strings remain strictly in browser memory."
         icon={<Lock className="h-5 w-5" />}
       />
+
+      {primary && (
+        <KeyspaceGeneratorVisual
+          length={length}
+          entropyBits={primary.entropyBits}
+          strengthLabel={primary.strengthLabel}
+        />
+      )}
 
       {/* Primary Active Passkey Vault Spotlight */}
       {primary && (

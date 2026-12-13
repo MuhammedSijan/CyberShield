@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { analyzeUrlSafety } from '../services/securityEngine/urlAnalyzer';
+import { analyzeUrlSafety, sanitizeUrlForExternalLookup } from '../services/securityEngine/urlAnalyzer';
 
 describe('URL Safety Analyzer Engine', () => {
   it('correctly classifies a standard clean URL without false positives', () => {
@@ -77,5 +77,38 @@ describe('URL Safety Analyzer Engine', () => {
     const result = analyzeUrlSafety('https://example.com');
     expect(result.analysisLimitations.length).toBeGreaterThan(0);
     expect(result.analysisLimitations.some(l => l.includes('heuristic analysis') || l.includes('sandbox'))).toBe(true);
+  });
+
+  it('parses multi-part Public Suffix List boundaries accurately without flagging legitimate .co.uk domains', () => {
+    const result = analyzeUrlSafety('https://portal.services.bbc.co.uk/account');
+    expect(result.overallStatus).toBe('clean');
+    expect(result.findings.some((f) => f.title.includes('Excessive Subdomain'))).toBe(false);
+  });
+
+  it('detects URL shortener services', () => {
+    const result = analyzeUrlSafety('https://bit.ly/3xExample');
+    expect(result.findings.some((f) => f.ruleId === 'url.host.shortener')).toBe(true);
+  });
+
+  it('detects mixed-script Cyrillic homoglyphs', () => {
+    // Cyrillic 'о' (U+043E) in google
+    const result = analyzeUrlSafety('https://g\u043Eogle.com/login');
+    expect(result.findings.some((f) => f.ruleId === 'url.idn.punycode_or_homoglyph')).toBe(true);
+    expect(['Suspicious', 'High risk']).toContain(result.riskLevel);
+  });
+
+  it('flags link-local SSRF target 169.254.169.254 and marks private IP safely', () => {
+    const result = analyzeUrlSafety('http://169.254.169.254/latest/meta-data/');
+    const ipFinding = result.findings.find((f) => f.ruleId === 'url.host.ip_address');
+    expect(ipFinding).toBeDefined();
+    expect(ipFinding?.title).toContain('Local / Private Network IP Address');
+  });
+
+  it('sanitizes embedded credentials and sensitive query tokens before external lookup', () => {
+    const sanitized = sanitizeUrlForExternalLookup('https://user:secretpass@api.example.com/auth?token=abc123&page=1');
+    expect(sanitized).not.toContain('secretpass');
+    expect(sanitized).not.toContain('abc123');
+    expect(sanitized).toContain('token=REDACTED');
+    expect(sanitized).toContain('page=1');
   });
 });

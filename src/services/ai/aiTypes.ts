@@ -21,6 +21,18 @@ export interface VtBackendResult {
   error?: string;
 }
 
+export interface DomainIntelBackendResult {
+  status: 'completed' | 'blocked_ssrf' | 'unavailable';
+  sanitizedUrl: string;
+  dnsResolved?: boolean;
+  resolvedIps?: string[];
+  registrar?: string;
+  registrationDate?: string;
+  ssrfBlocked?: boolean;
+  ssrfReason?: string;
+  note: string;
+}
+
 export interface ShieldAssistantResult {
   available: boolean;
   source: 'gemini' | 'fallback';

@@ -20,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSecurity } from '../context/SecurityContext';
 import { generateLocalSecurityAdvisory } from '../services/securityEngine/advisoryEngine';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
+import { getScanDisplayClassification, isThreatScan } from '../utils/scanClassification';
 
 export const SecurityHub: React.FC = () => {
   const { user, guestMode } = useAuth();
@@ -29,6 +30,8 @@ export const SecurityHub: React.FC = () => {
     historyError,
     totalScans,
     riskDistribution,
+    passwordStats,
+    secretStats,
     setIsAiDrawerOpen,
   } = useSecurity();
 
@@ -46,7 +49,7 @@ export const SecurityHub: React.FC = () => {
       severity: string;
       target: string;
     }> = [];
-    for (const scan of scans) {
+    for (const scan of scans.filter(isThreatScan)) {
       for (const f of scan.findings) {
         if (f.severity === 'critical' || f.severity === 'high') {
           items.push({
@@ -405,6 +408,29 @@ export const SecurityHub: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {!historyLoading && (passwordStats.total > 0 || secretStats.total > 0 || riskDistribution.inconclusiveOrFailed > 0) && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-[#2A2E35] font-mono text-[11px]">
+            <div className="p-3 rounded bg-[#17191D] border border-[#343840] flex items-center justify-between">
+              <span className="text-[#747982]">PASSWORD HYGIENE</span>
+              <span className="text-[#F2F2F3]">
+                {passwordStats.strongCount} Strong • {passwordStats.weakOrFairCount} Weak/Fair
+              </span>
+            </div>
+            <div className="p-3 rounded bg-[#17191D] border border-[#343840] flex items-center justify-between">
+              <span className="text-[#747982]">SECRET EXPOSURE</span>
+              <span className="text-[#F2F2F3]">
+                {secretStats.cleanCount} Clear • {secretStats.exposedCount} Flagged
+              </span>
+            </div>
+            <div className="p-3 rounded bg-[#17191D] border border-[#343840] flex items-center justify-between">
+              <span className="text-[#747982]">INCONCLUSIVE / FAILED</span>
+              <span className="text-[#A3A6AD]">
+                {riskDistribution.inconclusiveOrFailed} scans excluded from clean count
+              </span>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* LOWER OPERATIONS SPLIT: TOOL LAUNCH MATRIX + RECENT AUDIT STREAM */}
@@ -496,7 +522,7 @@ export const SecurityHub: React.FC = () => {
                           scan.riskLevel
                         )}`}
                       >
-                        {scan.riskLevel}
+                        {getScanDisplayClassification(scan)}
                       </span>
                     </div>
                     <p className="text-xs font-mono text-[#A3A6AD] truncate">{scan.inputSummary}</p>

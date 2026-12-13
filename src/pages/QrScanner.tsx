@@ -21,6 +21,7 @@ import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { QrReticleHudVisual } from '../components/hud/ToolHudVisuals';
 
 export const QrScanner: React.FC = () => {
   const [selectedSourceName, setSelectedSourceName] = useState<string | null>(null);
@@ -170,6 +171,7 @@ export const QrScanner: React.FC = () => {
     { label: 'Official Google URL', content: 'https://google.com' },
     { label: 'Lookalike Phishing Redirect', content: 'http://paypa1-security.com/verify' },
     { label: 'Wi-Fi Configuration', content: 'WIFI:S:Office_Guest;T:WPA;P:GuestKey2026;;' },
+    { label: 'UPI Collect / Refund Lure', content: 'upi://pay?pa=helpdesk@okaxis&pn=RefundDesk&am=4999&cu=INR&tn=Enter%20PIN%20to%20receive%20cashback' },
     { label: 'Crypto Payment URI', content: 'ethereum:0x71C7656EC7ab88b098defB751B7401B5f6d8976F' },
   ];
 
@@ -295,12 +297,18 @@ export const QrScanner: React.FC = () => {
       )}
 
       {result ? (
-        <SecurityResultCard
-          result={result}
-          aiExplanation={aiExplanation}
-          aiLoading={aiLoading}
-          savedRecord={savedRecord}
-        />
+        <div className="space-y-4">
+          <QrReticleHudVisual
+            active={isCameraActive || isAnalyzing}
+            payloadType={String(result.rawDetails?.payloadType || 'IDLE')}
+          />
+          <SecurityResultCard
+            result={result}
+            aiExplanation={aiExplanation}
+            aiLoading={aiLoading}
+            savedRecord={savedRecord}
+          />
+        </div>
       ) : (
         <div className="cs-panel-deep border-dashed rounded p-10 text-center space-y-2.5">
           <QrCode className="h-8 w-8 text-[#747982] mx-auto" />

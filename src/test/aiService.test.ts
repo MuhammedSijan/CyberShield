@@ -141,4 +141,21 @@ describe('AI Service Resilience, Error Classification & Branding Sanitization', 
     expect(res.answer).toContain('Insecure HTTP Transport');
     expect(res.answer.toLowerCase()).not.toContain('gemini');
   });
+
+  it('delivers curated Local Guidance when offline for matching cybersecurity topics without spoofing live AI', async () => {
+    mockInvoke.mockRejectedValueOnce({ code: 'functions/unavailable', message: 'Offline' });
+    const res = await aiService.askSecurityAssistant(
+      'Why does HTTPS not guarantee a site is safe?',
+      [],
+      null,
+      { totalScans: 0, highRiskCount: 0, suspiciousCount: 0 }
+    );
+
+    expect(res.available).toBe(false);
+    expect(res.source).toBe('fallback');
+    expect(res.answer).toContain('Local Guidance');
+    expect(res.answer).toContain('TLS encrypts traffic in transit');
+    expect(res.answer).toContain('ShieldAI is temporarily unavailable. Please try again shortly.');
+    expect(res.answer.toLowerCase()).not.toContain('gemini');
+  });
 });

@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
 import { checkUrlSecurityVT } from "./utils/vt";
+import { lookupDomainIntelligence } from "./utils/urlIntel";
 import { callGeminiAI, parseGeminiJson, type AiExplanationPayload } from "./utils/gemini";
 import { enforceRateLimit } from "./utils/rateLimit";
 
@@ -37,7 +38,19 @@ export const analyzeUrlProxy = onCall<UrlRequest>(
 
     logger.info(`analyzeUrlProxy triggered by ${request.auth.uid}`);
 
-    const vtResult = await checkUrlSecurityVT(url);
+    const domainIntel = await lookupDomainIntelligence(url);
+    const vtResult = domainIntel.ssrfBlocked
+      ? {
+          success: false,
+          status: "unavailable" as const,
+          summary: domainIntel.note,
+          maliciousCount: 0,
+          suspiciousCount: 0,
+          harmlessCount: 0,
+          undetectedCount: 0,
+          totalEngines: 0,
+        }
+      : await checkUrlSecurityVT(domainIntel.sanitizedUrl);
 
     const systemInstruction = `You are CyberShield ShieldAI, an evidence-based cybersecurity assistant.
 You are ONLY explaining and summarizing deterministic URL findings and VirusTotal engine results.
@@ -100,6 +113,6 @@ Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, 
       };
     }
 
-    return { vtResult, aiExplanation };
+    return { vtResult, domainIntel, aiExplanation };
   }
 );

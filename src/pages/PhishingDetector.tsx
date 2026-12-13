@@ -10,6 +10,7 @@ import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { PhishingInvestigationVisual } from '../components/hud/ToolHudVisuals';
 
 const PHISHING_HIGHLIGHT_TERMS =
   /(urgent|immediately|verify your account|suspended|locked|unauthorized|password|otp|pin|bank account|wire transfer|gift card|click here|confirm identity|kindly|fee|parcel|customs|selected for an internship|https?:\/\/[^\s]+)/gi;
@@ -24,11 +25,10 @@ function renderHighlightedMessage(text: string): React.ReactNode {
       return (
         <mark
           key={idx}
-          className={`px-1 py-0.5 rounded-sm font-mono text-xs ${
-            isUrl
-              ? 'bg-[#D97878]/20 text-[#D97878] border border-[#D97878]/40'
-              : 'bg-[#D9B16F]/20 text-[#D9B16F] border border-[#D9B16F]/40'
-          }`}
+          className={`px-1 py-0.5 rounded-sm font-mono text-xs ${isUrl
+            ? 'bg-[#D97878]/20 text-[#D97878] border border-[#D97878]/40'
+            : 'bg-[#D9B16F]/20 text-[#D9B16F] border border-[#D9B16F]/40'
+            }`}
         >
           {part}
         </mark>
@@ -116,9 +116,8 @@ export const PhishingDetector: React.FC = () => {
                 {stat.label}
               </span>
               <span
-                className={`font-display text-xl font-bold mt-0.5 block ${
-                  stat.val > 0 ? 'text-[#D9B16F]' : 'text-[#A3A6AD]'
-                }`}
+                className={`font-display text-xl font-bold mt-0.5 block ${stat.val > 0 ? 'text-[#D9B16F]' : 'text-[#A3A6AD]'
+                  }`}
               >
                 {stat.val}
               </span>
@@ -236,14 +235,22 @@ export const PhishingDetector: React.FC = () => {
         </div>
 
         {/* Right Result Panel */}
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 space-y-4">
           {result ? (
-            <SecurityResultCard
-              result={result}
-              aiExplanation={aiExplanation}
-              aiLoading={aiLoading}
-              savedRecord={savedRecord}
-            />
+            <>
+              <PhishingInvestigationVisual
+                isEml={Boolean(raw.isEmlFormat)}
+                linkCount={extractedUrls.length}
+                isAwareness={Boolean(raw.isAwarenessAdvisory)}
+                findingCount={result.findings.length}
+              />
+              <SecurityResultCard
+                result={result}
+                aiExplanation={aiExplanation}
+                aiLoading={aiLoading}
+                savedRecord={savedRecord}
+              />
+            </>
           ) : (
             <div className="cs-panel-deep border-dashed rounded p-12 text-center space-y-3">
               <MessageSquare className="h-8 w-8 text-[#747982] mx-auto" />

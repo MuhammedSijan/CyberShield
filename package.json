@@ -11,13 +11,18 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@zxcvbn-ts/core": "^4.3.0",
+    "@zxcvbn-ts/language-common": "^4.2.0",
+    "@zxcvbn-ts/language-en": "^4.1.2",
+    "fflate": "^0.8.4",
     "firebase": "^12.17.1",
     "framer-motion": "^12.43.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.28.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.2"
+    "react-router-dom": "^7.18.2",
+    "tldts": "^7.6.8"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",

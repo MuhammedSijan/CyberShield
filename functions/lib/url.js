@@ -4,6 +4,7 @@ exports.analyzeUrlProxy = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
 const vt_1 = require("./utils/vt");
+const urlIntel_1 = require("./utils/urlIntel");
 const gemini_1 = require("./utils/gemini");
 const rateLimit_1 = require("./utils/rateLimit");
 exports.analyzeUrlProxy = (0, https_1.onCall)({
@@ -24,7 +25,19 @@ exports.analyzeUrlProxy = (0, https_1.onCall)({
         : [];
     const localRiskLevel = String(request.data?.localSummary?.riskLevel || "Unknown").slice(0, 40);
     firebase_functions_1.logger.info(`analyzeUrlProxy triggered by ${request.auth.uid}`);
-    const vtResult = await (0, vt_1.checkUrlSecurityVT)(url);
+    const domainIntel = await (0, urlIntel_1.lookupDomainIntelligence)(url);
+    const vtResult = domainIntel.ssrfBlocked
+        ? {
+            success: false,
+            status: "unavailable",
+            summary: domainIntel.note,
+            maliciousCount: 0,
+            suspiciousCount: 0,
+            harmlessCount: 0,
+            undetectedCount: 0,
+            totalEngines: 0,
+        }
+        : await (0, vt_1.checkUrlSecurityVT)(domainIntel.sanitizedUrl);
     const systemInstruction = `You are CyberShield ShieldAI, an evidence-based cybersecurity assistant.
 You are ONLY explaining and summarizing deterministic URL findings and VirusTotal engine results.
 Do NOT invent findings or claim a URL is completely safe if VirusTotal did not complete or returned not-found.
@@ -76,6 +89,6 @@ Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, 
             timestamp: new Date().toISOString(),
         };
     }
-    return { vtResult, aiExplanation };
+    return { vtResult, domainIntel, aiExplanation };
 });
 //# sourceMappingURL=url.js.map

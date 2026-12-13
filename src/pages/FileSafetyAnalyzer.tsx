@@ -9,6 +9,7 @@ import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { FileContainerHudVisual } from '../components/hud/ToolHudVisuals';
 
 export const FileSafetyAnalyzer: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -70,7 +71,7 @@ export const FileSafetyAnalyzer: React.FC = () => {
   };
 
   const raw = (result?.rawDetails || {}) as Record<string, unknown>;
-  const sha256 = raw.sha256Hash ? String(raw.sha256Hash) : null;
+  const sha256 = raw.sha256 ? String(raw.sha256) : raw.sha256Hash ? String(raw.sha256Hash) : null;
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 text-left">
@@ -100,9 +101,8 @@ export const FileSafetyAnalyzer: React.FC = () => {
           const file = e.dataTransfer.files?.[0];
           if (file) void inspectFile(file);
         }}
-        className={`cs-hud-frame rounded p-8 flex flex-col items-center justify-center text-center transition-colors ${
-          dragOver ? 'border-[#A8A0C8] bg-[#24272D]' : 'border-[#343840]'
-        }`}
+        className={`cs-hud-frame rounded p-8 flex flex-col items-center justify-center text-center transition-colors ${dragOver ? 'border-[#A8A0C8] bg-[#24272D]' : 'border-[#343840]'
+          }`}
       >
         <input
           id="file-safety-input"
@@ -200,12 +200,20 @@ export const FileSafetyAnalyzer: React.FC = () => {
       )}
 
       {result ? (
-        <SecurityResultCard
-          result={result}
-          aiExplanation={aiExplanation}
-          aiLoading={aiLoading}
-          savedRecord={savedRecord}
-        />
+        <div className="space-y-4">
+          <FileContainerHudVisual
+            sha256={sha256 || undefined}
+            magicFormat={raw.magicFormat ? String(raw.magicFormat) : undefined}
+            archiveInspected={Boolean(raw.archiveInspected)}
+            archiveEntryCount={Number(raw.archiveEntryCount || 0)}
+          />
+          <SecurityResultCard
+            result={result}
+            aiExplanation={aiExplanation}
+            aiLoading={aiLoading}
+            savedRecord={savedRecord}
+          />
+        </div>
       ) : (
         <div className="cs-panel-deep border-dashed rounded p-10 text-center space-y-2.5">
           <FileSearch className="h-8 w-8 text-[#747982] mx-auto" />

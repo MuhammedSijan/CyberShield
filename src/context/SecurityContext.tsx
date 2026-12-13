@@ -15,6 +15,12 @@ import {
 } from 'firebase/firestore';
 import { saveScanToFirestore, type ScanRecord } from '../firebase/scanService';
 import type { RiskLevel, SecurityAuditResult, SecurityToolId } from '../services/securityEngine/types';
+import {
+  isPasswordEvaluationScan,
+  isSecretExposureScan,
+  isThreatScan,
+  isWeakPasswordScan,
+} from '../utils/scanClassification';
 
 export type { ScanRecord };
 
@@ -23,6 +29,18 @@ interface RiskDistribution {
   suspicious: number;
   highOrMalicious: number;
   inconclusiveOrFailed: number;
+}
+
+interface PasswordStats {
+  total: number;
+  strongCount: number;
+  weakOrFairCount: number;
+}
+
+interface SecretStats {
+  total: number;
+  exposedCount: number;
+  cleanCount: number;
 }
 
 interface SecurityContextType {
@@ -38,7 +56,10 @@ interface SecurityContextType {
   deleteScan: (scanId: string) => Promise<void>;
   clearScans: () => Promise<void>;
   totalScans: number;
+  threatTotalScans: number;
   riskDistribution: RiskDistribution;
+  passwordStats: PasswordStats;
+  secretStats: SecretStats;
   averageRiskScore: number | null;
 }
 
@@ -294,22 +315,44 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setScans([]);
   }, [firebaseUser]);
 
+  // Separate threat inspections from local password hygiene & secret evaluations
+  const threatScans = scans.filter(isThreatScan);
+  const nonPasswordScans = scans.filter((s) => !isPasswordEvaluationScan(s));
+
   const riskDistribution: RiskDistribution = {
-    cleanOrLow: scans.filter(
+    cleanOrLow: nonPasswordScans.filter(
       (s) => s.riskLevel === 'No obvious risk detected' || s.riskLevel === 'Low risk'
     ).length,
-    suspicious: scans.filter((s) => s.riskLevel === 'Suspicious').length,
-    highOrMalicious: scans.filter(
+    suspicious: nonPasswordScans.filter((s) => s.riskLevel === 'Suspicious').length,
+    highOrMalicious: nonPasswordScans.filter(
       (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious'
     ).length,
-    inconclusiveOrFailed: scans.filter(
+    inconclusiveOrFailed: nonPasswordScans.filter(
       (s) => s.riskLevel === 'Inconclusive' || s.riskLevel === 'Analysis failed'
     ).length,
   };
 
+  const passwordScans = scans.filter(isPasswordEvaluationScan);
+  const weakOrFairCount = passwordScans.filter(isWeakPasswordScan).length;
+  const passwordStats: PasswordStats = {
+    total: passwordScans.length,
+    weakOrFairCount,
+    strongCount: Math.max(0, passwordScans.length - weakOrFairCount),
+  };
+
+  const secretScans = scans.filter(isSecretExposureScan);
+  const exposedCount = secretScans.filter(
+    (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious' || s.riskLevel === 'Suspicious'
+  ).length;
+  const secretStats: SecretStats = {
+    total: secretScans.length,
+    exposedCount,
+    cleanCount: Math.max(0, secretScans.length - exposedCount),
+  };
+
   const averageRiskScore =
-    scans.length > 0
-      ? Math.round(scans.reduce((acc, s) => acc + s.riskScore, 0) / scans.length)
+    threatScans.length > 0
+      ? Math.round(threatScans.reduce((acc, s) => acc + s.riskScore, 0) / threatScans.length)
       : null;
 
   return (
@@ -326,8 +369,11 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         saveAuditResult,
         deleteScan,
         clearScans,
-        totalScans: scans.length,
+        totalScans: nonPasswordScans.length,
+        threatTotalScans: threatScans.length,
         riskDistribution,
+        passwordStats,
+        secretStats,
         averageRiskScore,
       }}
     >

@@ -27,8 +27,8 @@ function filterAmbiguous(charset: string): string {
  */
 function secureRandomInt(max: number): number {
   if (max <= 0) return 0;
-  // Use rejection sampling to avoid modulo bias
-  const threshold = Math.floor(0xffffffff / max) * max;
+  // Exact 32-bit range [0, 2^32) rejection sampling to eliminate modulo bias completely
+  const threshold = Math.floor(0x100000000 / max) * max;
   const buffer = new Uint32Array(1);
 
   while (true) {

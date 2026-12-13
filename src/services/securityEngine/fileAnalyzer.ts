@@ -1,457 +1,599 @@
+import { unzipSync, type UnzipFileInfo } from 'fflate';
 import type { SecurityAuditResult, SecurityFinding } from './types';
 import { assessRisk } from './riskEngine';
 
-const DANGEROUS_EXTENSIONS = new Set([
-  'exe', 'bat', 'cmd', 'com', 'msi', 'vbs', 'vbe', 'js', 'jse',
-  'wsf', 'wsh', 'ps1', 'scr', 'pif', 'hta', 'cpl', 'jar', 'apk', 'dll', 'sh',
+export const FILE_RULES_VERSION = '2.1.0';
+
+const MAX_ARCHIVE_ENTRIES = 250;
+const MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
+const MAX_COMPRESSION_RATIO = 100;
+const MAX_TEXT_EXTRACT_BYTES = 2 * 1024 * 1024;
+
+const EXECUTABLE_EXTENSIONS = new Set([
+  'exe', 'dll', 'scr', 'bat', 'cmd', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh',
+  'ps1', 'psm1', 'msi', 'msp', 'com', 'pif', 'hta', 'cpl', 'jar', 'apk', 'lnk', 'iso', 'img',
 ]);
 
-const KNOWN_SAFE_FORMATS = new Set(['pdf', 'png', 'jpeg', 'gif', 'webp', 'zip_container']);
+const MACRO_OFFICE_EXTENSIONS = new Set(['docm', 'xlsm', 'pptm', 'dotm', 'xltm', 'potm']);
+const OOXML_CONTAINER_EXTENSIONS = new Set([
+  'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm', 'odt', 'ods', 'odp', 'zip', 'jar', 'apk',
+]);
+const NESTED_ARCHIVE_EXTENSIONS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz']);
+const SCRIPT_SCAN_EXTENSIONS = new Set([
+  'ps1', 'psm1', 'bat', 'cmd', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'hta', 'svg', 'html', 'htm',
+]);
 
-const EXPECTED_MAGIC_BY_EXTENSION: Record<string, string[]> = {
-  pdf: ['pdf'],
-  png: ['png'],
-  jpg: ['jpeg'],
-  jpeg: ['jpeg'],
-  gif: ['gif'],
-  zip: ['zip_container'],
-  docx: ['zip_container'],
-  xlsx: ['zip_container'],
-  pptx: ['zip_container'],
-  exe: ['pe_executable'],
-  dll: ['pe_executable'],
-  msi: ['pe_executable', 'ole_compound'],
-};
+const BIDI_CONTROL_REGEX = /[\u202A-\u202E\u2066-\u2069]/g;
 
-const EXPECTED_MIME_PREFIX_BY_MAGIC: Record<string, string[]> = {
-  pdf: ['application/pdf'],
-  png: ['image/png'],
-  jpeg: ['image/jpeg'],
-  gif: ['image/gif'],
-  zip_container: [
-    'application/zip',
-    'application/x-zip-compressed',
-    'application/vnd.openxmlformats-officedocument',
-    'application/java-archive',
-  ],
-};
-
-export async function calculateArrayBufferSHA256(buffer: ArrayBuffer): Promise<string> {
-  const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+interface MagicMatch {
+  format: string;
+  mimePrefix: string[];
+  isExecutable?: boolean;
+  isArchive?: boolean;
+  isPdf?: boolean;
 }
 
-function detectMagicBytes(bytes: Uint8Array): { format: string; isExecutable: boolean; recognized: boolean } {
-  if (bytes.length < 4) {
-    return { format: 'unknown', isExecutable: false, recognized: false };
-  }
+function bytesMatch(bytes: Uint8Array, sig: number[], offset = 0): boolean {
+  if (bytes.length < offset + sig.length) return false;
+  return sig.every((b, idx) => bytes[offset + idx] === b);
+}
 
-  // PDF: %PDF-
-  if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
-    return { format: 'pdf', isExecutable: false, recognized: true };
+function inspectMagicBytes(bytes: Uint8Array): MagicMatch | null {
+  if (bytesMatch(bytes, [0x4d, 0x5a])) {
+    return { format: 'Windows PE / MZ Executable', mimePrefix: ['application/x-msdownload', 'application/x-dosexec'], isExecutable: true };
   }
-
-  // Windows PE: MZ
-  if (bytes[0] === 0x4d && bytes[1] === 0x5a) {
-    return { format: 'pe_executable', isExecutable: true, recognized: true };
+  if (bytesMatch(bytes, [0x7f, 0x45, 0x4c, 0x46])) {
+    return { format: 'Linux ELF Binary', mimePrefix: ['application/x-elf', 'application/x-executable'], isExecutable: true };
   }
-
-  // Linux ELF: \x7FELF
-  if (bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) {
-    return { format: 'elf_executable', isExecutable: true, recognized: true };
-  }
-
-  // Mach-O executables
   if (
-    (bytes[0] === 0xfe && bytes[1] === 0xed && bytes[2] === 0xfa && (bytes[3] === 0xce || bytes[3] === 0xcf)) ||
-    (bytes[0] === 0xcf && bytes[1] === 0xfa && bytes[2] === 0xed && bytes[3] === 0xfe)
+    bytesMatch(bytes, [0xfe, 0xed, 0xfa, 0xce]) ||
+    bytesMatch(bytes, [0xfe, 0xed, 0xfa, 0xcf]) ||
+    bytesMatch(bytes, [0xcf, 0xfa, 0xed, 0xfe]) ||
+    bytesMatch(bytes, [0xca, 0xfe, 0xba, 0xbe])
   ) {
-    return { format: 'macho_executable', isExecutable: true, recognized: true };
+    return { format: 'macOS Mach-O / Universal Binary', mimePrefix: ['application/x-mach-binary'], isExecutable: true };
   }
-
-  // ZIP / OOXML / JAR / APK: PK\x03\x04
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
-    return { format: 'zip_container', isExecutable: false, recognized: true };
+  if (bytesMatch(bytes, [0x25, 0x50, 0x44, 0x46])) {
+    return { format: 'PDF Document (%PDF-)', mimePrefix: ['application/pdf'], isPdf: true };
   }
-
-  // OLE2 Compound Binary (doc/xls/msi)
-  if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
-    return { format: 'ole_compound', isExecutable: false, recognized: true };
+  if (bytesMatch(bytes, [0x50, 0x4b, 0x03, 0x04]) || bytesMatch(bytes, [0x50, 0x4b, 0x05, 0x06])) {
+    return { format: 'ZIP / OOXML / JAR Archive Container', mimePrefix: ['application/zip', 'application/vnd.openxmlformats', 'application/java-archive', 'application/vnd.android'], isArchive: true };
   }
-
-  // PNG
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    return { format: 'png', isExecutable: false, recognized: true };
+  if (bytesMatch(bytes, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) {
+    return { format: '7-Zip Archive', mimePrefix: ['application/x-7z-compressed'], isArchive: true };
   }
-
-  // JPEG
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return { format: 'jpeg', isExecutable: false, recognized: true };
+  if (bytesMatch(bytes, [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07])) {
+    return { format: 'RAR Archive', mimePrefix: ['application/vnd.rar', 'application/x-rar'], isArchive: true };
   }
-
-  // GIF
-  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
-    return { format: 'gif', isExecutable: false, recognized: true };
+  if (bytesMatch(bytes, [0x1f, 0x8b, 0x08])) {
+    return { format: 'GZIP Archive', mimePrefix: ['application/gzip', 'application/x-gzip'], isArchive: true };
   }
-
-  // Shebang script (#!)
-  if (bytes[0] === 0x23 && bytes[1] === 0x21) {
-    return { format: 'shell_script', isExecutable: true, recognized: true };
+  if (bytesMatch(bytes, [0x89, 0x50, 0x4e, 0x47])) {
+    return { format: 'PNG Image', mimePrefix: ['image/png'] };
   }
-
-  return { format: 'unrecognized_binary_or_text', isExecutable: false, recognized: false };
+  if (bytesMatch(bytes, [0xff, 0xd8, 0xff])) {
+    return { format: 'JPEG Image', mimePrefix: ['image/jpeg'] };
+  }
+  if (bytesMatch(bytes, [0x47, 0x49, 0x46, 0x38])) {
+    return { format: 'GIF Image', mimePrefix: ['image/gif'] };
+  }
+  return null;
 }
 
-function checkDoubleExtension(filename: string): { isSuspicious: boolean; disguisedAs?: string; actualExt?: string } {
-  const parts = filename.toLowerCase().split('.').filter(Boolean);
-  if (parts.length < 3) {
-    return { isSuspicious: false };
-  }
-
-  const lastExt = parts[parts.length - 1];
-  const secondLastExt = parts[parts.length - 2];
-
-  if (DANGEROUS_EXTENSIONS.has(lastExt)) {
-    return { isSuspicious: true, disguisedAs: secondLastExt, actualExt: lastExt };
-  }
-
-  if (DANGEROUS_EXTENSIONS.has(secondLastExt)) {
-    return { isSuspicious: true, disguisedAs: lastExt, actualExt: secondLastExt };
-  }
-
-  return { isSuspicious: false };
-}
-
-function inspectPdfStructure(buffer: ArrayBuffer): {
-  isValidPdf: boolean;
-  pdfVersion?: string;
-  hasJavaScript: boolean;
-  hasLaunchActions: boolean;
-  hasEmbeddedFiles: boolean;
-  hasAutomaticActions: boolean;
-  isEncrypted: boolean;
-} {
-  const bytes = new Uint8Array(buffer);
-  const headerSlice = bytes.slice(0, Math.min(bytes.length, 1024));
-  const headerText = new TextDecoder('latin1').decode(headerSlice);
-
-  const versionMatch = headerText.match(/%PDF-([0-9.]+)/);
-  if (!versionMatch) {
-    return {
-      isValidPdf: false,
-      hasJavaScript: false,
-      hasLaunchActions: false,
-      hasEmbeddedFiles: false,
-      hasAutomaticActions: false,
-      isEncrypted: false,
-    };
-  }
-
-  const maxInspectBytes = Math.min(bytes.length, 4 * 1024 * 1024);
-  const pdfContentText = new TextDecoder('latin1').decode(bytes.slice(0, maxInspectBytes));
-
-  return {
-    isValidPdf: true,
-    pdfVersion: versionMatch[1],
-    hasJavaScript: /\/JavaScript\b|\/JS\b/i.test(pdfContentText),
-    hasLaunchActions: /\/Launch\b/i.test(pdfContentText),
-    hasEmbeddedFiles: /\/EmbeddedFiles\b|\/Filespec\b/i.test(pdfContentText),
-    hasAutomaticActions: /\/OpenAction\b|\/AA\b/i.test(pdfContentText),
-    isEncrypted: /\/Encrypt\b/i.test(pdfContentText),
-  };
-}
-
-/**
- * Local File & PDF Safety Analyzer.
- * Computes SHA-256 hash via Web Crypto API without uploading raw file contents.
- */
-export async function analyzeFileSafety(file: File): Promise<SecurityAuditResult> {
-  const findings: SecurityFinding[] = [];
-  const limitations: string[] = [
-    'Static header, magic-byte, extension, and PDF structural token checks run locally in browser memory.',
-    'Raw file contents are NEVER uploaded to external servers.',
-    'Local inspection is not a full endpoint antivirus or dynamic malware sandbox; an unrecognized or clean hash does not guarantee a file is safe.',
-  ];
-
-  const maxSizeBytes = 100 * 1024 * 1024;
-  if (file.size > maxSizeBytes) {
-    return {
-      toolId: 'file-analyzer',
-      toolName: 'File Safety Analyzer',
-      inputType: 'file',
-      inputSummary: `${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`,
-      overallStatus: 'failed',
-      riskLevel: 'Analysis failed',
-      riskScore: 0,
-      confidence: 100,
-      findings: [
-        {
-          id: 'file_too_large',
-          title: 'File Size Exceeds Browser Limit',
-          description: `The file is ${(file.size / (1024 * 1024)).toFixed(1)} MB, exceeding the 100 MB in-browser limit.`,
-          severity: 'info',
-          source: 'deterministic',
-        },
-      ],
-      recommendedActions: ['Select a file under 100 MB for local inspection.'],
-      analysisLimitations: limitations,
-      externalVerificationPerformed: false,
-      externalVerificationStatus: 'Not performed (file exceeds size limit)',
-      timestamp: new Date().toISOString(),
-      errorReason: 'File size exceeds 100 MB limit',
-    };
-  }
-
-  let arrayBuffer: ArrayBuffer;
-  try {
-    arrayBuffer = await file.arrayBuffer();
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unknown read error';
-    return {
-      toolId: 'file-analyzer',
-      toolName: 'File Safety Analyzer',
-      inputType: 'file',
-      inputSummary: file.name,
-      overallStatus: 'failed',
-      riskLevel: 'Analysis failed',
-      riskScore: 0,
-      confidence: 100,
-      findings: [
-        {
-          id: 'file_read_error',
-          title: 'File Read Failed',
-          description: `Could not read file bytes locally: ${message}.`,
-          severity: 'medium',
-          source: 'deterministic',
-        },
-      ],
-      recommendedActions: ['Ensure the file is accessible and try again.'],
-      analysisLimitations: limitations,
-      externalVerificationPerformed: false,
-      externalVerificationStatus: 'Not performed (read error)',
-      timestamp: new Date().toISOString(),
-      errorReason: 'Unable to read file bytes',
-    };
-  }
-
-  const sha256Hash = await calculateArrayBufferSHA256(arrayBuffer);
-  const nameParts = file.name.split('.');
-  const declaredExt = nameParts.length > 1 ? nameParts[nameParts.length - 1].toLowerCase() : '';
-  const declaredMime = (file.type || '').toLowerCase();
-  const bytes = new Uint8Array(arrayBuffer);
-  const magic = detectMagicBytes(bytes);
-
-  // 1. Disguised executable check
-  if (magic.isExecutable && !['exe', 'msi', 'bin', 'dll', 'sh', 'elf'].includes(declaredExt)) {
-    findings.push({
-      id: 'mime_executable_disguised',
-      title: 'Disguised Executable Binary Payload',
-      description: `The file "${file.name}" declares ".${declaredExt || 'none'}", but its magic bytes match an executable signature (${magic.format}).`,
-      severity: 'critical',
-      source: 'deterministic',
-      evidence: `Declared: .${declaredExt || 'none'} vs Magic Header: ${magic.format}`,
-    });
-  }
-
-  // 2. General Extension / MIME vs Magic-byte mismatch check
-  const expectedMagics = declaredExt ? EXPECTED_MAGIC_BY_EXTENSION[declaredExt] : undefined;
-  if (expectedMagics && magic.recognized && !magic.isExecutable && !expectedMagics.includes(magic.format)) {
-    findings.push({
-      id: 'file_extension_magic_mismatch',
-      title: 'File Extension & Signature Mismatch',
-      description: `The extension ".${declaredExt}" does not match the detected binary header (${magic.format}).`,
-      severity: 'medium',
-      source: 'deterministic',
-      evidence: `Extension .${declaredExt} vs Header ${magic.format}`,
-    });
-  }
-
-  const expectedMimes = EXPECTED_MIME_PREFIX_BY_MAGIC[magic.format];
-  if (declaredMime && expectedMimes && !expectedMimes.some((prefix) => declaredMime.startsWith(prefix))) {
-    findings.push({
-      id: 'file_mime_mismatch',
-      title: 'MIME Type Mismatch',
-      description: `Browser-reported MIME type ("${declaredMime}") conflicts with detected internal format ("${magic.format}").`,
-      severity: 'medium',
-      source: 'deterministic',
-      evidence: `MIME: ${declaredMime} vs Magic: ${magic.format}`,
-    });
-  }
-
-  // 3. Double extension check
-  const doubleExtCheck = checkDoubleExtension(file.name);
-  if (doubleExtCheck.isSuspicious) {
-    findings.push({
-      id: 'ext_double_disguised',
-      title: 'Suspicious Double Extension Pattern',
-      description: `The filename "${file.name}" combines a benign extension (".${doubleExtCheck.disguisedAs}") with an executable extension (".${doubleExtCheck.actualExt}").`,
-      severity: 'high',
-      source: 'deterministic',
-      evidence: file.name,
-    });
-  }
-
-  // 4. Direct executable extension check
-  if (DANGEROUS_EXTENSIONS.has(declaredExt)) {
-    findings.push({
-      id: 'ext_direct_executable',
-      title: 'Executable Script / Binary File Type',
-      description: `Files with ".${declaredExt}" extension can execute code or system commands directly on your device.`,
-      severity: 'medium',
-      source: 'deterministic',
-      evidence: `Extension: .${declaredExt}`,
-    });
-  }
-
-  // 5. PDF structural inspection
-  const isPdfAnalysis = declaredExt === 'pdf' || magic.format === 'pdf';
-  let isEncryptedPdf = false;
-
-  if (isPdfAnalysis) {
-    const pdfDetails = inspectPdfStructure(arrayBuffer);
-    if (!pdfDetails.isValidPdf) {
-      findings.push({
-        id: 'pdf_malformed_header',
-        title: 'Corrupted or Non-Standard PDF Header',
-        description: 'The file claims to be a PDF but lacks a valid %PDF- header marker.',
-        severity: 'medium',
-        source: 'deterministic',
-        evidence: 'Missing %PDF- header',
-      });
-    } else {
-      findings.push({
-        id: 'pdf_format_verified',
-        title: `Valid PDF Structure (Version ${pdfDetails.pdfVersion})`,
-        description: `Verified standard PDF document header version ${pdfDetails.pdfVersion}.`,
-        severity: 'info',
-        source: 'deterministic',
-        evidence: `%PDF-${pdfDetails.pdfVersion}`,
-      });
-
-      if (pdfDetails.isEncrypted) {
-        isEncryptedPdf = true;
-        findings.push({
-          id: 'pdf_encrypted',
-          title: 'Password-Protected / Encrypted PDF',
-          description: 'The PDF contains an encryption dictionary (/Encrypt). Internal objects cannot be inspected without decryption.',
-          severity: 'info',
-          source: 'deterministic',
-          evidence: '/Encrypt dictionary present',
-        });
-      }
-
-      if (pdfDetails.hasLaunchActions) {
-        findings.push({
-          id: 'pdf_launch_action',
-          title: 'Suspicious External Launch Action (/Launch)',
-          description: 'Contains a /Launch dictionary capable of requesting execution of external OS commands or applications.',
-          severity: 'high',
-          source: 'heuristic',
-          evidence: '/Launch token detected',
-        });
-      }
-
-      if (pdfDetails.hasAutomaticActions) {
-        findings.push({
-          id: 'pdf_automatic_action',
-          title: 'Automatic Open Action (/OpenAction /AA)',
-          description: 'Specifies automatic triggers when the document opens.',
-          severity: 'low',
-          source: 'heuristic',
-          evidence: '/OpenAction or /AA token detected',
-        });
-      }
-
-      if (pdfDetails.hasJavaScript) {
-        findings.push({
-          id: 'pdf_javascript_present',
-          title: 'Embedded PDF JavaScript (/JS)',
-          description: 'Contains embedded JavaScript objects. Although used in interactive forms, embedded scripts expand attack surface in vulnerable readers.',
-          severity: 'low',
-          source: 'heuristic',
-          evidence: '/JavaScript or /JS token detected',
-        });
-      }
-
-      if (pdfDetails.hasEmbeddedFiles) {
-        findings.push({
-          id: 'pdf_embedded_files',
-          title: 'Embedded File Attachment (/EmbeddedFiles)',
-          description: 'Contains embedded file attachments inside the PDF container.',
-          severity: 'low',
-          source: 'heuristic',
-          evidence: '/EmbeddedFiles token detected',
-        });
+function hasEncryptedLocalZipHeader(bytes: Uint8Array): boolean {
+  // Scan local file header signatures PK\x03\x04 (0x50 0x4B 0x03 0x04) for general-purpose bit 0 (encrypted)
+  const limit = Math.min(bytes.length - 10, 262_144);
+  for (let i = 0; i <= limit; i++) {
+    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 0x03 && bytes[i + 3] === 0x04) {
+      const flags = bytes[i + 6] | (bytes[i + 7] << 8);
+      if ((flags & 0x0001) !== 0) {
+        return true;
       }
     }
   }
+  return false;
+}
 
-  // 6. Unsupported / Unrecognized file type handling (never claim unknown binary is safe!)
-  const isUnsupportedOrUnrecognized =
-    !isPdfAnalysis && !magic.recognized && !['txt', 'csv', 'json', 'md', 'log'].includes(declaredExt);
+export async function calculateArrayBufferSHA256(buffer: ArrayBuffer): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return 'sha256-unavailable-in-environment';
+}
 
-  if (isUnsupportedOrUnrecognized) {
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export async function analyzeFileSafety(file: File): Promise<SecurityAuditResult> {
+  const findings: SecurityFinding[] = [];
+  const limitations: string[] = [
+    'Local static binary header, archive structure, script indicator, and PDF syntax inspection runs inside browser memory.',
+    'Static browser inspection cannot perform full dynamic sandbox detonation or replace dedicated endpoint antivirus scanning.',
+  ];
+  const recommendedActions: string[] = [];
+  const completedChecks = ['Web Crypto SHA-256 hashing', 'Magic-byte signature verification', 'Extension & MIME validation'];
+
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const sha256 = await calculateArrayBufferSHA256(buffer);
+
+  const lowerName = file.name.toLowerCase();
+  const segments = lowerName.split('.');
+  const primaryExtension = segments.length > 1 ? segments[segments.length - 1] : '';
+  const priorExtension = segments.length > 2 ? segments[segments.length - 2] : '';
+
+  // 1. Deceptive Unicode Bidi / RTLO spoofing in filename
+  if (BIDI_CONTROL_REGEX.test(file.name)) {
     findings.push({
-      id: 'file_unrecognized_format',
-      title: 'Unrecognized / Unsupported Binary Format',
-      description: `No known magic signature matched for ".${declaredExt || 'unknown'}". Structural inspection is incomplete for this file type.`,
-      severity: 'info',
+      id: 'file_unicode_rtlo',
+      ruleId: 'file.name.unicode_bidi_rtlo',
+      ruleVersion: FILE_RULES_VERSION,
+      category: 'file',
+      title: 'Deceptive Unicode RTLO / Bidi Filename Spoofing',
+      description: 'Filename embeds bidirectional Unicode override control characters used to visually reverse characters and disguise an executable extension.',
+      severity: 'high',
       source: 'deterministic',
-      evidence: `SHA-256 computed; magic signature unrecognized`,
+      weight: 45,
+      evidence: `Unicode control sequence detected in filename (${file.name.length} chars)`,
+      remediation: 'Do not open files containing hidden bidirectional filename control codes.',
     });
-    limitations.push('File format does not have a deep structural parser in the browser; rely on SHA-256 VirusTotal reputation and local AV.');
   }
 
-  const isInconclusive = isEncryptedPdf || (isUnsupportedOrUnrecognized && findings.every((f) => f.severity === 'info'));
+  // 2. Dangerous Double Extension detection (ignores normal multi-dot names like report.2026.pdf)
+  const COMMON_DOC_EXTS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'jpg', 'png', 'csv']);
+  if (segments.length >= 3 && COMMON_DOC_EXTS.has(priorExtension) && EXECUTABLE_EXTENSIONS.has(primaryExtension)) {
+    findings.push({
+      id: 'file_double_extension',
+      ruleId: 'file.name.double_extension',
+      ruleVersion: FILE_RULES_VERSION,
+      category: 'file',
+      title: `Suspicious Double Extension (.${priorExtension}.${primaryExtension})`,
+      description: `File impersonates a document extension (.${priorExtension}) while the actual executable extension is .${primaryExtension}.`,
+      severity: 'high',
+      source: 'deterministic',
+      weight: 45,
+      evidence: `${file.name}`,
+      remediation: 'Treat disguised double-extension executables as untrusted; do not run them.',
+    });
+  } else if (EXECUTABLE_EXTENSIONS.has(primaryExtension)) {
+    findings.push({
+      id: 'file_executable_extension',
+      ruleId: 'file.extension.executable',
+      ruleVersion: FILE_RULES_VERSION,
+      category: 'file',
+      title: `Executable / Script File Type (.${primaryExtension})`,
+      description: `Files ending in .${primaryExtension} can execute code or commands on a target system.`,
+      severity: 'medium',
+      source: 'deterministic',
+      weight: 28,
+      evidence: `Extension: .${primaryExtension}`,
+      remediation: 'Only execute installers or scripts obtained from verified publishers.',
+    });
+  }
+
+  // 3. Magic-Byte Inspection & Disguise Detection
+  const magic = inspectMagicBytes(bytes);
+  if (magic) {
+    if (magic.isExecutable && !EXECUTABLE_EXTENSIONS.has(primaryExtension)) {
+      findings.push({
+        id: 'file_disguised_executable',
+        ruleId: 'file.magic.disguised_executable',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: `Disguised Executable Header (${magic.format})`,
+        description: `Binary header matches "${magic.format}", directly contradicting the declared ".${primaryExtension || 'unknown'}" extension.`,
+        severity: 'critical',
+        source: 'deterministic',
+        weight: 60,
+        evidence: `Magic header=${magic.format}, Declared ext=.${primaryExtension || 'none'}`,
+        remediation: 'Do not open this file; binary content is an executable disguised as another format.',
+      });
+    } else if (magic.isPdf && primaryExtension === 'pdf') {
+      findings.push({
+        id: 'file_valid_pdf_header',
+        ruleId: 'file.magic.valid_pdf',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'Valid PDF Structure Detected',
+        description: 'File starts with standard `%PDF-` signature matching its `.pdf` extension.',
+        severity: 'info',
+        source: 'deterministic',
+        weight: 0,
+        evidence: `Header: %PDF-, Size: ${formatFileSize(file.size)}`,
+      });
+    } else if (
+      file.type &&
+      !magic.mimePrefix.some((prefix) => file.type.toLowerCase().startsWith(prefix)) &&
+      file.type !== 'application/octet-stream'
+    ) {
+      findings.push({
+        id: 'file_mime_mismatch',
+        ruleId: 'file.magic.mime_mismatch',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'File Magic Signature / MIME Type Mismatch',
+        description: `Declared MIME type (${file.type}) does not match detected magic header (${magic.format}).`,
+        severity: 'medium',
+        source: 'deterministic',
+        weight: 24,
+        evidence: `MIME=${file.type} vs Header=${magic.format}`,
+        remediation: 'Confirm why the file content signature differs from its declared MIME metadata.',
+      });
+    }
+  } else if (primaryExtension === 'pdf' || file.type === 'application/pdf') {
+    findings.push({
+      id: 'file_invalid_pdf_header',
+      ruleId: 'file.magic.invalid_pdf_header',
+      ruleVersion: FILE_RULES_VERSION,
+      category: 'file',
+      title: 'Missing PDF Magic Signature',
+      description: 'File is named `.pdf` but does not begin with a valid `%PDF-` header.',
+      severity: 'medium',
+      source: 'deterministic',
+      weight: 24,
+      evidence: `Declared=${file.name}`,
+      remediation: 'Do not open malformed `.pdf` files without verifying their true format.',
+    });
+  }
+
+  // 4. PDF Structural Inspection
+  if (magic?.isPdf || primaryExtension === 'pdf') {
+    completedChecks.push('PDF active action & script scan');
+    const sampleSize = Math.min(bytes.length, MAX_TEXT_EXTRACT_BYTES);
+    const pdfText = new TextDecoder('latin1').decode(bytes.subarray(0, sampleSize));
+
+    if (/\/Launch\b/i.test(pdfText)) {
+      findings.push({
+        id: 'file_pdf_launch_action',
+        ruleId: 'file.pdf.launch_action',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'PDF /Launch Action Detected',
+        description: 'PDF contains an embedded `/Launch` action capable of invoking external OS commands or executables.',
+        severity: 'high',
+        source: 'deterministic',
+        weight: 45,
+        evidence: '/Launch action keyword present in PDF object tree',
+        remediation: 'Do not approve launch prompts when opening this PDF.',
+      });
+    }
+
+    if (/\/(?:JavaScript|JS)\b/i.test(pdfText)) {
+      findings.push({
+        id: 'file_pdf_embedded_js',
+        ruleId: 'file.pdf.embedded_javascript',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'Embedded PDF JavaScript Detected',
+        description: 'Contains `/JavaScript` or `/JS` script objects. Legitimate interactive PDF forms may use JavaScript, though attackers can also abuse it.',
+        severity: 'low',
+        source: 'deterministic',
+        weight: 14,
+        evidence: '/JavaScript or /JS token in PDF structure',
+        remediation: 'Disable PDF JavaScript in your reader if viewing untrusted documents.',
+      });
+    }
+
+    if (/\/(?:OpenAction|AA)\b/i.test(pdfText)) {
+      findings.push({
+        id: 'file_pdf_open_action',
+        ruleId: 'file.pdf.automatic_action',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'PDF Automatic OpenAction / Additional Action',
+        description: 'Declares an automatic `/OpenAction` or `/AA` trigger executed when the document opens.',
+        severity: 'low',
+        source: 'deterministic',
+        weight: 10,
+        evidence: '/OpenAction or /AA object present',
+      });
+    }
+
+    if (/\/EmbeddedFile\b/i.test(pdfText)) {
+      findings.push({
+        id: 'file_pdf_embedded_file',
+        ruleId: 'file.pdf.embedded_file',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'PDF Embedded Attachment Stream',
+        description: 'Contains an embedded secondary file stream inside the PDF wrapper.',
+        severity: 'medium',
+        source: 'deterministic',
+        weight: 22,
+        evidence: '/EmbeddedFile stream detected',
+        remediation: 'Inspect embedded attachments separately before extracting or running them.',
+      });
+    }
+  }
+
+  // 5. Bounded ZIP / OOXML Container Inspection via fflate
+  let archiveEntryCount = 0;
+  let archiveInspected = false;
+  if (bytesMatch(bytes, [0x50, 0x4b, 0x03, 0x04])) {
+    completedChecks.push('Bounded ZIP / OOXML container scan');
+    archiveInspected = true;
+
+    if (hasEncryptedLocalZipHeader(bytes)) {
+      findings.push({
+        id: 'file_encrypted_zip',
+        ruleId: 'file.archive.encrypted_entries',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'Password-Encrypted Archive Entries',
+        description: 'Archive marks one or more entries as encrypted, preventing static content inspection inside browser memory.',
+        severity: 'medium',
+        source: 'deterministic',
+        weight: 25,
+        evidence: 'ZIP general-purpose flag bit 0 (encrypted) is set',
+        remediation: 'Password-protected archives evade scanners; confirm contents with the sender before extracting.',
+      });
+    }
+
+    const recordedEntries: UnzipFileInfo[] = [];
+    let zipBombFlagged = false;
+    let totalDeclaredBytes = 0;
+    let decompressedBytes = 0;
+
+    try {
+      const extracted = unzipSync(bytes, {
+        filter: (entry) => {
+          archiveEntryCount += 1;
+          if (recordedEntries.length < MAX_ARCHIVE_ENTRIES) {
+            recordedEntries.push(entry);
+          } else {
+            zipBombFlagged = true;
+          }
+
+          totalDeclaredBytes += entry.originalSize || 0;
+          const ratio = entry.originalSize / Math.max(1, entry.size);
+          if (
+            entry.originalSize > MAX_UNCOMPRESSED_BYTES ||
+            totalDeclaredBytes > MAX_UNCOMPRESSED_BYTES ||
+            (entry.originalSize > 1024 * 1024 && ratio > MAX_COMPRESSION_RATIO)
+          ) {
+            zipBombFlagged = true;
+            return false;
+          }
+
+          const lowerEntry = entry.name.toLowerCase();
+          const shouldReadXml =
+            (lowerEntry.endsWith('.rels') || lowerEntry.endsWith('[content_types].xml')) &&
+            entry.originalSize <= 512 * 1024 &&
+            decompressedBytes + entry.originalSize <= MAX_TEXT_EXTRACT_BYTES &&
+            (entry.compression === 0 || entry.compression === 8);
+
+          if (shouldReadXml) {
+            decompressedBytes += entry.originalSize;
+            return true;
+          }
+          return false;
+        },
+      });
+
+      if (zipBombFlagged) {
+        findings.push({
+          id: 'file_zip_bomb_anomaly',
+          ruleId: 'file.archive.zip_bomb_cap',
+          ruleVersion: FILE_RULES_VERSION,
+          category: 'file',
+          title: 'Archive Size / Compression Ratio Safety Cap Triggered',
+          description: `Archive exceeded bounded inspection safety thresholds (${archiveEntryCount} entries, ${formatFileSize(totalDeclaredBytes)} declared uncompressed).`,
+          severity: 'high',
+          source: 'deterministic',
+          weight: 42,
+          evidence: `Entries=${archiveEntryCount}, DeclaredSize=${totalDeclaredBytes}`,
+          remediation: 'Do not unpack archives with abnormal compression ratios on production hosts.',
+        });
+      }
+
+      const macroHits: string[] = [];
+      const archivedExecHits: string[] = [];
+      const nestedArchiveHits: string[] = [];
+
+      for (const entry of recordedEntries) {
+        const lowerEntry = entry.name.toLowerCase();
+        const entryExt = lowerEntry.includes('.') ? lowerEntry.split('.').pop() || '' : '';
+
+        if (lowerEntry.endsWith('vbaproject.bin') || lowerEntry.includes('/macros/')) {
+          macroHits.push(entry.name);
+        } else if (EXECUTABLE_EXTENSIONS.has(entryExt)) {
+          archivedExecHits.push(entry.name);
+        } else if (NESTED_ARCHIVE_EXTENSIONS.has(entryExt)) {
+          nestedArchiveHits.push(entry.name);
+        }
+      }
+
+      if (macroHits.length > 0 || MACRO_OFFICE_EXTENSIONS.has(primaryExtension)) {
+        findings.push({
+          id: 'file_ooxml_vba_macro',
+          ruleId: 'file.ooxml.vba_macro',
+          ruleVersion: FILE_RULES_VERSION,
+          category: 'file',
+          title: 'Office VBA Macro Project Detected (vbaProject.bin)',
+          description: 'Document container includes compiled VBA macro payloads capable of running scripts when macros are enabled.',
+          severity: 'high',
+          source: 'deterministic',
+          weight: 42,
+          evidence: macroHits.join(', ') || `Macro-enabled extension .${primaryExtension}`,
+          remediation: 'Keep Office macros disabled when opening untrusted documents.',
+        });
+      }
+
+      if (archivedExecHits.length > 0 && !['apk', 'jar'].includes(primaryExtension)) {
+        findings.push({
+          id: 'file_archive_executable_member',
+          ruleId: 'file.archive.executable_member',
+          ruleVersion: FILE_RULES_VERSION,
+          category: 'file',
+          title: 'Executable or Script Member Inside Archive',
+          description: `Archive bundles executable or script payloads (${archivedExecHits.slice(0, 3).join(', ')}).`,
+          severity: 'high',
+          source: 'deterministic',
+          weight: 44,
+          evidence: archivedExecHits.slice(0, 5).join(', '),
+          remediation: 'Do not extract or execute scripts/binaries from unsolicited archives.',
+        });
+      }
+
+      if (nestedArchiveHits.length > 0) {
+        findings.push({
+          id: 'file_nested_archive',
+          ruleId: 'file.archive.nested_archive',
+          ruleVersion: FILE_RULES_VERSION,
+          category: 'file',
+          title: 'Nested Archive Container Inside ZIP',
+          description: 'Contains another archive layer inside the outer archive, a technique sometimes used to bypass mail-gateway scanning.',
+          severity: 'medium',
+          source: 'heuristic',
+          weight: 22,
+          evidence: nestedArchiveHits.slice(0, 4).join(', '),
+        });
+      }
+
+      // Inspect OOXML _rels/*.rels for external relationships (template injection / remote payloads)
+      const externalRelTargets: string[] = [];
+      for (const [entryName, data] of Object.entries(extracted)) {
+        if (!entryName.toLowerCase().endsWith('.rels')) continue;
+        const xml = new TextDecoder('utf-8', { fatal: false }).decode(data);
+        const targetRe = /TargetMode\s*=\s*["']External["'][^>]*Target\s*=\s*["']([^"']+)["']|Target\s*=\s*["']([^"']+)["'][^>]*TargetMode\s*=\s*["']External["']/gi;
+        let match: RegExpExecArray | null;
+        while ((match = targetRe.exec(xml)) !== null) {
+          const targetUrl = match[1] || match[2] || '';
+          if (targetUrl && !targetUrl.toLowerCase().startsWith('mailto:')) {
+            externalRelTargets.push(`${entryName} -> ${targetUrl}`);
+          }
+        }
+      }
+
+      if (externalRelTargets.length > 0) {
+        findings.push({
+          id: 'file_ooxml_external_relationship',
+          ruleId: 'file.ooxml.external_relationship',
+          ruleVersion: FILE_RULES_VERSION,
+          category: 'file',
+          title: 'External OOXML Remote Target Relationship',
+          description: 'Document relationship XML (`_rels/*.rels`) references an external network target (`TargetMode="External"`), which can fetch remote templates or leak NTLM/IP telemetry on open.',
+          severity: 'high',
+          source: 'deterministic',
+          weight: 40,
+          evidence: externalRelTargets.slice(0, 3).join('; '),
+          remediation: 'Open suspicious Office files in Protected View and avoid loading external remote templates.',
+        });
+      }
+    } catch {
+      findings.push({
+        id: 'file_archive_parse_warning',
+        ruleId: 'file.archive.malformed_or_unsupported',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: 'Archive Inspection Incomplete (Unsupported or Corrupted Stream)',
+        description: 'Container began with ZIP headers but could not be unpacked cleanly within browser safety bounds.',
+        severity: 'low',
+        source: 'deterministic',
+        weight: 10,
+        evidence: 'ZIP parsing halted safely',
+      });
+    }
+  } else if (OOXML_CONTAINER_EXTENSIONS.has(primaryExtension)) {
+    findings.push({
+      id: 'file_invalid_zip_header',
+      ruleId: 'file.magic.invalid_archive_header',
+      ruleVersion: FILE_RULES_VERSION,
+      category: 'file',
+      title: 'Missing ZIP / OOXML Container Signature',
+      description: `File claims container extension .${primaryExtension} without standard PK header bytes.`,
+      severity: 'medium',
+      source: 'deterministic',
+      weight: 22,
+      evidence: `Declared=.${primaryExtension}`,
+    });
+  }
+
+  // 6. Script / SVG / HTML Text Payload Inspection
+  if (SCRIPT_SCAN_EXTENSIONS.has(primaryExtension)) {
+    completedChecks.push('Script & markup indicator scan');
+    const sampleSize = Math.min(bytes.length, 512 * 1024);
+    const textBody = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, sampleSize));
+
+    const scriptIndicators: string[] = [];
+    if (/powershell.*-enc(?:odedcommand)?/i.test(textBody)) scriptIndicators.push('PowerShell EncodedCommand');
+    if (/\b(?:Invoke-Expression|IEX|Invoke-WebRequest|DownloadString)\b/i.test(textBody)) scriptIndicators.push('Dynamic Download/Execution Cradle');
+    if (/\b(?:WScript\.Shell|CreateObject\s*\(|ShellExecute)\b/i.test(textBody)) scriptIndicators.push('Windows Scripting Host Shell Call');
+    if (primaryExtension === 'svg' && /<script[\s>]|onload\s*=|onerror\s*=/i.test(textBody)) scriptIndicators.push('Executable Script Embedded Inside SVG');
+
+    if (scriptIndicators.length > 0) {
+      findings.push({
+        id: 'file_script_suspicious_api',
+        ruleId: 'file.script.execution_cradle',
+        ruleVersion: FILE_RULES_VERSION,
+        category: 'file',
+        title: `Suspicious Script Execution Indicators (.${primaryExtension})`,
+        description: `Detected potentially dangerous scripting constructs inside .${primaryExtension} file content.`,
+        severity: 'high',
+        source: 'heuristic',
+        weight: 42,
+        evidence: scriptIndicators.join(', '),
+        remediation: 'Review script source code line-by-line before executing; never run obfuscated scripts.',
+      });
+    }
+  }
+
+  // 7. Unrecognized Binary Honesty Notice
+  if (!magic && !SCRIPT_SCAN_EXTENSIONS.has(primaryExtension) && primaryExtension !== 'txt' && primaryExtension !== 'csv' && primaryExtension !== 'json') {
+    limitations.push('Unrecognized binary header format; no heuristic verdict guarantees this file is malware-free without endpoint AV / sandbox telemetry.');
+  }
 
   const assessed = assessRisk({
     findings,
-    isInconclusive,
-    externalVerification: {
-      provider: 'VirusTotal',
-      status: 'not-applicable',
-      summary: 'Local hash & structural inspection completed (VirusTotal hash lookup pending).',
-    },
+    completedChecks,
+    unavailableChecks: ['VirusTotal SHA-256 hash lookup (pending)'],
+    notApplicableChecks: ['Dynamic sandbox execution'],
   });
 
-  const recommendedActions: string[] = [];
   if (assessed.riskLevel === 'High risk' || assessed.riskLevel === 'Confirmed malicious') {
-    recommendedActions.push('Do NOT open or execute this file on your device.');
-    recommendedActions.push('Delete the file and verify the sender through an independent channel.');
+    recommendedActions.push('Quarantine or delete this file immediately; do NOT execute or enable editing/macros.');
+    recommendedActions.push('Submit the SHA-256 hash to VirusTotal / endpoint security operations rather than opening locally.');
   } else if (assessed.riskLevel === 'Suspicious') {
-    recommendedActions.push('Scan this file with updated endpoint antivirus before opening.');
-    recommendedActions.push('If it is a PDF, open it in a sandboxed browser viewer rather than a privileged desktop reader.');
-  } else if (assessed.riskLevel === 'Inconclusive') {
-    recommendedActions.push('Because this file is encrypted or an unsupported binary format, local inspection cannot verify its safety.');
-    recommendedActions.push('Check the SHA-256 reputation result and scan locally with endpoint antivirus before opening.');
+    recommendedActions.push('Confirm sender authenticity and scan with updated endpoint antivirus before opening.');
   } else {
-    recommendedActions.push('No obvious local structural anomalies detected.');
-    recommendedActions.push('Only open files from trusted sources; unknown files must still be treated with caution.');
+    recommendedActions.push('No high-risk local structural indicators matched, though unrecognized/zero-day payloads require external reputation checks.');
   }
 
   return {
     toolId: 'file-analyzer',
     toolName: 'File Safety Analyzer',
     inputType: 'file',
-    inputSummary: `${file.name} (${(file.size / 1024).toFixed(1)} KB)`,
+    assessmentKind: 'threat',
+    inputSummary: `${file.name} (${formatFileSize(file.size)})`,
     overallStatus: assessed.overallStatus,
     riskLevel: assessed.riskLevel,
+    displayClassification: assessed.displayClassification,
     riskScore: assessed.riskScore,
-    confidence: KNOWN_SAFE_FORMATS.has(magic.format) && !isInconclusive ? 88 : 75,
+    confidence: assessed.confidence,
+    ruleEngineVersion: FILE_RULES_VERSION,
+    checkCoverage: assessed.checkCoverage,
     findings,
     recommendedActions,
     analysisLimitations: limitations,
     externalVerificationPerformed: false,
-    externalVerificationStatus: 'Local analysis completed; VirusTotal SHA-256 lookup not yet run.',
+    externalVerificationStatus: 'Local static analysis complete; external SHA-256 lookup pending',
     timestamp: new Date().toISOString(),
     rawDetails: {
       fileName: file.name,
       fileSize: file.size,
+      formattedSize: formatFileSize(file.size),
+      extension: primaryExtension,
       mimeType: file.type || 'application/octet-stream',
-      declaredExtension: declaredExt,
-      detectedFormat: magic.format,
-      sha256Hash,
+      sha256,
+      magicFormat: magic?.format || 'Unrecognized / Plain Text',
+      archiveInspected,
+      archiveEntryCount,
       scoreBreakdown: assessed.scoreBreakdown,
     },
   };

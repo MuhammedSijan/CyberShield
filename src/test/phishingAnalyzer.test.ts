@@ -42,4 +42,39 @@ describe('Phishing and Message Analyzer Engine', () => {
       result.analysisLimitations.some((l) => l.includes('SPF, DKIM, DMARC') && l.includes('NOT verified'))
     ).toBe(true);
   });
+
+  it('detects Reply-To domain mismatch and deceptive HTML link href in .eml headers', () => {
+    const emlContent = [
+      'From: Security Alert <alert@trusted-bank.com>',
+      'Reply-To: support@evil-collect.xyz',
+      'Authentication-Results: spf=pass dkim=pass dmarc=pass',
+      'Subject: Action Required: Verify Session',
+      '',
+      '<html><body><p>Confirm at <a href="https://paypa1-verify.xyz/auth">https://trusted-bank.com/login</a></p></body></html>',
+    ].join('\r\n');
+
+    const result = analyzePhishingMessage(emlContent);
+    expect(result.findings.some((f) => f.ruleId === 'phish.email.reply_to_mismatch')).toBe(true);
+    expect(result.findings.some((f) => f.ruleId === 'phish.email.html_href_mismatch')).toBe(true);
+    expect(
+      result.analysisLimitations.some((l) => l.includes('Authentication-Results') && l.includes('NOT verified'))
+    ).toBe(true);
+    expect(['Suspicious', 'High risk']).toContain(result.riskLevel);
+  });
+
+  it('detects Indian UPI PIN collect and KYC suspension scams', () => {
+    const upiScam =
+      'Dear customer, your SBI YONO KYC is suspended today. Share OTP and approve Rs 4,999 UPI PIN collect request to receive cashback refund.';
+    const result = analyzePhishingMessage(upiScam);
+    expect(result.findings.some((f) => f.ruleId === 'phish.regional_scam')).toBe(true);
+    expect(['Suspicious', 'High risk']).toContain(result.riskLevel);
+  });
+
+  it('avoids false positive on security awareness advisory warning users not to share OTPs', () => {
+    const advisory =
+      'Security Tip: Bank officials will never ask for your password, OTP, or UPI PIN by phone or SMS. Never share your credentials with anyone.';
+    const result = analyzePhishingMessage(advisory);
+    expect(result.riskScore).toBeLessThan(35);
+    expect(['No obvious risk detected', 'Low risk']).toContain(result.riskLevel);
+  });
 });
