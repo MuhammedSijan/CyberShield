@@ -4,93 +4,80 @@ exports.analyzePhishingProxy = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
 const gemini_1 = require("./utils/gemini");
+const rateLimit_1 = require("./utils/rateLimit");
 exports.analyzePhishingProxy = (0, https_1.onCall)({
     region: "us-central1",
-    enforceAppCheck: process.env.FUNCTIONS_EMULATOR === "true" ? false : true,
-    secrets: ["GEMINI_API_KEY"]
+    enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true",
+    secrets: ["GEMINI_API_KEY"],
 }, async (request) => {
-    // 1. Authentication Check
     if (!request.auth) {
         throw new https_1.HttpsError("unauthenticated", "Authentication is required to analyze phishing patterns.");
     }
-    // 2. Input Sanitization & Validation
+    (0, rateLimit_1.enforceRateLimit)(request.auth.uid, "analyzePhishingProxy", 20, 60_000);
     const rawText = request.data?.text;
     if (!rawText || typeof rawText !== "string") {
         throw new https_1.HttpsError("invalid-argument", "A valid message text is required.");
     }
-    const cleanText = rawText.trim().substring(0, 10000); // Sensible limit to prevent payload abuse
-    if (cleanText.length === 0) {
+    const cleanText = rawText.trim().substring(0, 8000);
+    if (!cleanText) {
         throw new https_1.HttpsError("invalid-argument", "Message content cannot be empty.");
     }
-    firebase_functions_1.logger.info(`analyzePhishingProxy execution triggered by user ${request.auth.uid}`);
-    // 3. Local Deterministic Rule Checks (Telemetry)
-    const lowerText = cleanText.toLowerCase();
-    const localIndicators = [];
-    let baseScore = 10;
-    if (lowerText.includes("http://") || lowerText.includes("https://")) {
-        baseScore += 30;
-        localIndicators.push("Contains external hyperlinks");
-    }
-    if (lowerText.includes("urgent") ||
-        lowerText.includes("immediate") ||
-        lowerText.includes("freeze") ||
-        lowerText.includes("suspend") ||
-        lowerText.includes("lock")) {
-        baseScore += 25;
-        localIndicators.push("Urgent threat language or fear tactics");
-    }
-    if (lowerText.includes("win") ||
-        lowerText.includes("congratulations") ||
-        lowerText.includes("prize") ||
-        lowerText.includes("lottery") ||
-        lowerText.includes("lucky")) {
-        baseScore += 20;
-        localIndicators.push("Greed incentive (lottery, prizes, or cash rewards)");
-    }
-    // 4. Call Gemini AI
-    const systemInstruction = `You are CyberShield ShieldAI, an expert social engineering analyst. 
-Analyze the provided email, SMS, or chat text for phishing markers. 
-Determine if it is safe, suspicious, or dangerous. 
-Identify manipulation tactics such as urgency, fear, impersonation, credential harvesting, or fake rewards.
-Return a structured JSON response matching this typescript schema:
+    const localFindings = Array.isArray(request.data?.localSummary?.findingTitles)
+        ? request.data.localSummary.findingTitles.slice(0, 10).map((s) => String(s).slice(0, 120))
+        : [];
+    const localRiskLevel = String(request.data?.localSummary?.riskLevel || "Unknown").slice(0, 40);
+    firebase_functions_1.logger.info(`analyzePhishingProxy triggered by ${request.auth.uid}`);
+    const systemInstruction = `You are CyberShield ShieldAI, an expert social-engineering analyst.
+Provide a clear, evidence-grounded explanation of the provided message and the deterministic indicators already detected.
+Do NOT claim SPF, DKIM, or DMARC authentication was verified unless raw headers were explicitly provided and checked.
+Do NOT invent indicators not supported by the message text.
+Return valid JSON:
 {
-  "riskLevel": "SAFE" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL",
-  "confidence": number (0 to 100),
-  "summary": "Brief threat state title",
-  "explanation": "Detailed explanation of which tactics were detected and why it is suspicious",
-  "indicators": ["specific flags e.g. urgent action demands, non-matching link domains"],
-  "recommendations": ["what the user should do"],
-  "immediateActions": ["immediate steps e.g. block sender, delete SMS"],
-  "reasoning": "Internal logical analysis steps",
-  "timestamp": "ISO timestamp string"
+  "summary": "Brief factual summary of the message's social-engineering posture",
+  "explanation": "Clear explanation of the manipulation tactics or benign context in the message",
+  "recommendations": ["practical steps for the user"],
+  "immediateActions": ["urgent actions only if phishing/scam indicators exist, else empty array"]
 }`;
-    const prompt = `Phishing Analysis Input:
-- Message Payload: "${cleanText}"
-- Deterministic Indicators Triggered: ${localIndicators.join(", ") || "None"}
-- Initial Risk Indicator: ${baseScore}/100
+    const prompt = `Message Text:
+"""
+${cleanText}
+"""
 
-Please analyze this content and return the structured JSON report.`;
+Deterministic Risk Level: ${localRiskLevel}
+Deterministic Indicators: ${localFindings.join(", ") || "None"}`;
+    let aiExplanation;
     try {
-        const aiResponse = await (0, gemini_1.callGeminiAI)(prompt, systemInstruction);
-        return JSON.parse(aiResponse);
-    }
-    catch (err) {
-        firebase_functions_1.logger.error("AI Phishing analysis failed or returned invalid JSON. Falling back to rules.", err);
-        const fallbackLevel = baseScore >= 60 ? "HIGH" : baseScore >= 35 ? "MEDIUM" : "SAFE";
-        return {
-            riskLevel: fallbackLevel,
-            confidence: 70,
-            summary: fallbackLevel === "SAFE" ? "No standard automated indicators detected." : "Suspicious communication patterns identified.",
-            explanation: `Parsed message via local rule engine. Found ${localIndicators.length} suspicious linguistic signature(s). AI engine was temporarily offline.`,
-            indicators: localIndicators.length > 0 ? localIndicators : ["No automatic flags, review sender address manually."],
-            recommendations: [
-                "Do not share personal details, bank numbers, or login credentials.",
-                "Check communication history directly on the service's official website."
-            ],
-            immediateActions: fallbackLevel === "HIGH" ? ["Delete the message and block the sender.", "Do not click any embedded links."] : [],
-            reasoning: "Generated server-side fallback due to AI model timeout or parser exception.",
-            timestamp: new Date().toISOString()
+        const raw = await (0, gemini_1.callGeminiAI)(prompt, systemInstruction, true);
+        const parsed = (0, gemini_1.parseGeminiJson)(raw);
+        aiExplanation = {
+            available: true,
+            summary: String(parsed.summary || "Message context reviewed."),
+            explanation: String(parsed.explanation || "Review the detected linguistic indicators."),
+            recommendations: Array.isArray(parsed.recommendations)
+                ? parsed.recommendations.slice(0, 4).map(String)
+                : ["Verify the sender through an independent trusted channel."],
+            immediateActions: Array.isArray(parsed.immediateActions)
+                ? parsed.immediateActions.slice(0, 3).map(String)
+                : [],
+            source: "gemini",
+            timestamp: new Date().toISOString(),
         };
     }
+    catch (err) {
+        firebase_functions_1.logger.warn("Gemini unavailable in analyzePhishingProxy; returning fallback.", err);
+        aiExplanation = {
+            available: false,
+            summary: `Local phishing check completed (${localRiskLevel}).`,
+            explanation: `Detected indicators: ${localFindings.join(", ") || "No common phishing patterns matched locally."}. AI contextual explanation is currently unavailable.`,
+            recommendations: [
+                "Do not click unverified links or share passwords/OTP codes.",
+                "Verify urgent requests through the organization's official website or phone number.",
+            ],
+            immediateActions: [],
+            source: "fallback",
+            timestamp: new Date().toISOString(),
+        };
+    }
+    return { aiExplanation };
 });
 //# sourceMappingURL=phishing.js.map

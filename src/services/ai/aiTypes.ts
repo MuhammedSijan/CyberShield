@@ -1,16 +1,29 @@
-export interface AiSecurityResult {
-  riskLevel: 'SAFE' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-  confidence: number;
+export interface AiExplanationResult {
+  available: boolean;
   summary: string;
   explanation: string;
-  indicators: string[];
   recommendations: string[];
   immediateActions: string[];
-  reasoning: string;
+  source: 'gemini' | 'fallback';
   timestamp: string;
 }
 
+export interface VtBackendResult {
+  success: boolean;
+  status: 'completed' | 'not-found' | 'unavailable' | 'timeout' | 'error';
+  summary: string;
+  maliciousCount: number;
+  suspiciousCount: number;
+  harmlessCount: number;
+  undetectedCount: number;
+  totalEngines: number;
+  scanDate?: string;
+  error?: string;
+}
+
 export interface ShieldAssistantResult {
+  available: boolean;
+  source: 'gemini' | 'fallback';
   answer: string;
   indicators: string[];
   recommendations: string[];

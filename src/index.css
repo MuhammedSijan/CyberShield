@@ -1,78 +1,74 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --cs-bg: #F7F5EF;
+  --cs-surface: #FFFFFF;
+  --cs-surface-alt: #EFECE3;
+  --cs-lavender: #E8E5F7;
+  --cs-border: #E2DDD0;
+  --cs-ink: #202735;
+  --cs-ink-muted: #525C6E;
+  --cs-cobalt: #356AE6;
+  --cs-cobalt-hover: #2754C5;
+  --cs-teal: #55B8A5;
+  --cs-coral: #F18B72;
+}
+
+.dark {
+  --cs-bg: #161A23;
+  --cs-surface: #1E2431;
+  --cs-surface-alt: #252C3B;
+  --cs-lavender: #2A2C42;
+  --cs-border: #30384A;
+  --cs-ink: #F4F1EA;
+  --cs-ink-muted: #A7B0C2;
+  --cs-cobalt: #5A87F2;
+  --cs-cobalt-hover: #4673DF;
+  --cs-teal: #5EC5B2;
+  --cs-coral: #F3967E;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     @apply font-sans antialiased transition-colors duration-150;
     text-rendering: optimizeLegibility;
-    background-color: #0B1020;
-    color: #F5F7FC;
-  }
-
-  .light body, body.light {
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: var(--cs-bg);
+    color: var(--cs-ink);
   }
 }
 
-/* Security Operations Panel Styling */
-.glass-panel {
-  @apply border transition-all duration-150;
-  background-color: #111A2E;
-  border-color: #27354D;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
+/* Tactile Illustrated Surface */
+.cs-card {
+  background-color: var(--cs-surface);
+  border: 1px solid var(--cs-border);
+  box-shadow: 0 2px 10px rgba(32, 39, 53, 0.04);
 }
 
-.light .glass-panel {
-  background-color: #FFFFFF;
-  border-color: #E2E8F0;
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.06);
+.dark .cs-card {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
-.glass-panel-hover {
-  @apply hover:border-primary/50 transition-all duration-150;
+/* Subtle paper-dot grid texture */
+.cs-paper-dots {
+  background-image: radial-gradient(rgba(32, 39, 53, 0.065) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
-.light .glass-panel-hover {
-  @apply hover:border-primary/40 hover:shadow-sm;
-}
-
-/* Elevated Card Variant */
-.card-elevated {
-  @apply rounded-2xl border transition-all duration-150;
-  background-color: #111A2E;
-  border-color: #27354D;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
-}
-
-.light .card-elevated {
-  background-color: #FFFFFF;
-  border-color: #E2E8F0;
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.05);
-}
-
-/* Subtle, static grid without distracting movement */
-.cyber-grid {
-  background-image: 
-    linear-gradient(rgba(79, 140, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(79, 140, 255, 0.02) 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-
-.light .cyber-grid {
-  background-image: 
-    linear-gradient(rgba(15, 23, 42, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(15, 23, 42, 0.025) 1px, transparent 1px);
-  background-size: 32px 32px;
+.dark .cs-paper-dots {
+  background-image: radial-gradient(rgba(244, 241, 234, 0.055) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -80,33 +76,25 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27354D;
-  border-radius: 9999px;
-}
-
-.light ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: var(--cs-border);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #4F8CFF;
+  background: var(--cs-cobalt);
 }
 
-.light ::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+/* Focus & Accessibility */
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--cs-cobalt);
+  box-shadow: 0 0 0 3px rgba(53, 106, 230, 0.16);
 }
 
-/* Focus States & Accessibility */
-input:focus, select:focus, textarea:focus {
-  @apply ring-2 ring-primary/30 outline-none border-primary transition-all duration-150;
-}
-
-button:focus-visible, a:focus-visible {
-  @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-white dark:ring-offset-[#0B1020];
-}
-
-/* Status Badges */
-.status-pill {
-  @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold;
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--cs-cobalt);
+  outline-offset: 2px;
 }

@@ -1,98 +1,103 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  QrCode, UploadCloud, Camera, RefreshCw,
-  ExternalLink, VideoOff
+  UploadCloud,
+  Camera,
+  RefreshCw,
+  VideoOff,
+  Loader2,
+  ShieldAlert,
 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
-import { StepProgressScanner } from '../components/common/StepProgressScanner';
 import {
   decodeQrFromFile,
   decodeQrFromImageData,
-  analyzeQrSafety
+  analyzeQrSafety,
 } from '../services/securityEngine/qrScanner';
 import type { SecurityAuditResult } from '../services/securityEngine/types';
+import type { AiExplanationResult } from '../services/ai/aiTypes';
+import type { ScanRecord } from '../firebase/scanService';
+import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
+import { QrIllustration } from '../components/illustrations/CyberIllustrations';
 
 export const QrScanner: React.FC = () => {
-  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [tempPayload, setTempPayload] = useState<string | null>(null);
-  const [showResults, setShowResults] = useState(false);
-  const [result, setResult] = useState<SecurityAuditResult | null>(null);
+  const [selectedSourceName, setSelectedSourceName] = useState<string | null>(null);
   const [decodedContent, setDecodedContent] = useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [result, setResult] = useState<SecurityAuditResult | null>(null);
+  const [aiExplanation, setAiExplanation] = useState<AiExplanationResult | null>(null);
+  const [savedRecord, setSavedRecord] = useState<ScanRecord | null>(null);
 
-  // Camera stream state
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+
+  const isCameraActiveRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const animationFrameRef = useRef<number | null>(null);
 
   const { showToast } = useToast();
-  const { addScan } = useSecurity();
+  const { saveAuditResult, setSelectedScanForAi } = useSecurity();
 
-  // Test sample barcodes
-  const samplePayloads = [
-    { label: 'Official Google Portal (Clean Link)', content: 'https://google.com' },
-    { label: 'Phishing Brand Redirection', content: 'http://paypaI-security.com/verify-account' },
-    { label: 'Corporate Wi-Fi Profile', content: 'WIFI:S:CyberShield_Guest;T:WPA;P:SecureKey99!;;' },
-    { label: 'Cryptocurrency Wallet Address', content: 'ethereum:0x71C7656EC7ab88b098defB751B7401B5f6d8976F' }
-  ];
-
-  // Stop camera on unmount
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, []);
-
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
+    isCameraActiveRef.current = false;
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
     }
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
     setIsCameraActive(false);
-  };
+  }, []);
 
-  const startCamera = async () => {
-    setCameraError(null);
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('Camera access is not supported by your current browser.');
-      return;
-    }
+  useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, [stopCamera]);
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
-      setIsCameraActive(true);
-      requestAnimationFrame(scanCameraFrame);
-    } catch (err: any) {
-      console.error('Camera access error:', err);
-      setCameraError('Camera permission denied or camera not available.');
-      setIsCameraActive(false);
-    }
-  };
+  const evaluatePayload = useCallback(
+    async (content: string, sourceLabel: string) => {
+      setSelectedSourceName(sourceLabel);
+      setDecodedContent(content);
+      setIsAnalyzing(true);
+      setAiLoading(true);
+      setAiExplanation(null);
+      setSavedRecord(null);
 
-  const scanCameraFrame = () => {
-    if (!videoRef.current || !canvasRef.current || !isCameraActive) return;
+      const localAudit = analyzeQrSafety(content);
+      setResult(localAudit);
+      setIsAnalyzing(false);
+
+      const { audit: enrichedAudit, aiExplanation: explanation } = await aiService.enrichQrAudit(
+        content,
+        localAudit
+      );
+      setResult(enrichedAudit);
+      setAiExplanation(explanation);
+      setAiLoading(false);
+
+      const saved = await saveAuditResult(enrichedAudit, explanation.summary);
+      setSavedRecord(saved);
+      setSelectedScanForAi(saved);
+
+      showToast('QR Decoded Safely', 'Decoded content inspected without opening links.', 'success');
+    },
+    [saveAuditResult, setSelectedScanForAi, showToast]
+  );
+
+  const scanCameraFrame = useCallback(() => {
+    if (!isCameraActiveRef.current || !videoRef.current || !canvasRef.current) return;
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
 
-    if (video.readyState === video.HAVE_ENOUGH_DATA) {
+    if (video.readyState >= video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       const ctx = canvas.getContext('2d');
@@ -102,151 +107,136 @@ export const QrScanner: React.FC = () => {
         const decoded = decodeQrFromImageData(imageData);
         if (decoded) {
           stopCamera();
-          triggerEvaluation(decoded, 'Live Camera Capture');
+          void evaluatePayload(decoded, 'Live Camera Capture');
           return;
         }
       }
     }
 
     animationFrameRef.current = requestAnimationFrame(scanCameraFrame);
+  }, [evaluatePayload, stopCamera]);
+
+  const startCamera = async () => {
+    setCameraError(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError('Camera API is not supported in this browser.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+      });
+      streamRef.current = stream;
+      isCameraActiveRef.current = true;
+      setIsCameraActive(true);
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      animationFrameRef.current = requestAnimationFrame(scanCameraFrame);
+    } catch {
+      isCameraActiveRef.current = false;
+      setIsCameraActive(false);
+      setCameraError('Camera permission denied or no camera device detected.');
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setSelectedFileName(file.name);
-      stopCamera();
+    const file = e.target.files?.[0];
+    if (!file) return;
+    stopCamera();
 
-      const decoded = await decodeQrFromFile(file);
-      if (!decoded) {
-        showToast('Decode Unsuccessful', 'No clear QR barcode could be decoded from this image file.', 'warning');
-        return;
-      }
-
-      triggerEvaluation(decoded, file.name);
+    const decoded = await decodeQrFromFile(file);
+    if (!decoded) {
+      showToast('No QR Detected', 'Could not decode a QR code from that image.', 'warning');
+      return;
     }
-  };
-
-  const triggerEvaluation = (content: string, source: string) => {
-    setSelectedFileName(source);
-    setTempPayload(content);
-    setIsScanning(true);
-    setResult(null);
-    setShowResults(false);
-  };
-
-  const handleScanComplete = () => {
-    if (!tempPayload) return;
-
-    const auditResult = analyzeQrSafety(tempPayload);
-    setResult(auditResult);
-    setDecodedContent(tempPayload);
-    setIsScanning(false);
-    setShowResults(true);
-
-    let contextRiskLevel: 'Safe' | 'Suspicious' | 'Danger' = 'Safe';
-    if (auditResult.riskLevel === 'High risk' || auditResult.riskLevel === 'Confirmed malicious') {
-      contextRiskLevel = 'Danger';
-    } else if (auditResult.riskLevel === 'Suspicious') {
-      contextRiskLevel = 'Suspicious';
-    }
-
-    addScan(
-      'qr',
-      auditResult.inputSummary,
-      `${auditResult.riskLevel} (${auditResult.riskScore}/100)`,
-      auditResult.riskScore,
-      contextRiskLevel
-    );
-
-    showToast('QR Evaluated', 'Optical matrix decoded and analyzed.', 'success');
+    void evaluatePayload(decoded, file.name);
   };
 
   const handleReset = () => {
     stopCamera();
-    setSelectedFileName(null);
+    setSelectedSourceName(null);
     setDecodedContent(null);
     setResult(null);
-    setShowResults(false);
-    setTempPayload(null);
+    setAiExplanation(null);
+    setSavedRecord(null);
   };
 
+  const samplePayloads = [
+    { label: 'Official Google URL', content: 'https://google.com' },
+    { label: 'Lookalike Phishing Redirect', content: 'http://paypa1-security.com/verify' },
+    { label: 'Wi-Fi Configuration', content: 'WIFI:S:Office_Guest;T:WPA;P:GuestKey2026;;' },
+    { label: 'Crypto Payment URI', content: 'ethereum:0x71C7656EC7ab88b098defB751B7401B5f6d8976F' },
+  ];
+
   return (
-    <div className="max-w-5xl mx-auto space-y-8 py-4 text-left">
-      {/* HEADER */}
-      <div className="border-b border-slate-200 dark:border-[#27354D] pb-6 space-y-1.5">
-        <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-900/60 text-violet-700 dark:text-violet-300 text-xs font-semibold">
-          <QrCode className="h-3.5 w-3.5" />
-          <span>Matrix Barcode Scanner</span>
+    <div className="max-w-6xl mx-auto space-y-6 text-left">
+      <div className="cs-card rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+        <div className="p-3 rounded-2xl bg-cs-lavender border border-cs-border w-fit shrink-0">
+          <QrIllustration className="w-14 h-14" />
         </div>
-        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-[#F5F7FC] tracking-tight">
-          QR Code Safety Scanner
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-[#A7B3C8] max-w-2xl leading-relaxed">
-          Decode matrix barcodes from image files or camera feed. Analyzes destination URLs for typosquatting, unencrypted transport, and deceptive redirects before you open them.
-        </p>
+        <div className="space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-cs-cobalt">
+            Optical Matrix Inspection
+          </span>
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-cs-ink tracking-tight">
+            QR Code Safety Checker
+          </h2>
+          <p className="text-xs sm:text-sm text-cs-inkMuted max-w-2xl">
+            Extracts QR code contents locally in the browser and inspects destination URLs through the URL Analyzer and VirusTotal without navigating automatically.
+          </p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* INPUT METHODS & SAMPLES (7 cols) */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#27354D] rounded-2xl p-6 shadow-sm space-y-4">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5F7FC]">
-              Scan Image or Use Camera
-            </h2>
+      <div className="p-3.5 rounded-2xl bg-cs-surfaceAlt/80 border border-cs-border flex items-center gap-2.5 text-xs text-cs-inkMuted">
+        <ShieldAlert className="h-4 w-4 text-cs-teal shrink-0" />
+        <span>Decoded URLs are displayed as plain text for inspection and are never launched automatically.</span>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-6 space-y-6">
+          <div className="cs-card rounded-3xl p-6 space-y-4">
+            <h3 className="text-sm font-bold text-cs-ink">Upload QR Image or Scan via Camera</h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* File Uploader */}
-              <label className="border-2 border-dashed border-slate-300 dark:border-[#27354D] hover:border-primary rounded-2xl p-6 flex flex-col items-center justify-center text-center cursor-pointer bg-slate-50/50 dark:bg-[#172238]/40 transition-all min-h-[190px]">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <div className="p-3 bg-white dark:bg-[#111A2E] rounded-full mb-2 text-primary border border-slate-200 dark:border-[#27354D]">
-                  <UploadCloud className="h-6 w-6" />
-                </div>
-                <h3 className="font-semibold text-xs text-slate-900 dark:text-[#F5F7FC]">Upload QR Image</h3>
-                <p className="text-[11px] text-slate-500 dark:text-[#A7B3C8] mt-1 max-w-[150px]">
-                  Select PNG, JPG, or screenshot.
-                </p>
-                {selectedFileName && (
-                  <span className="text-[10px] font-mono mt-3 px-2 py-0.5 bg-primary/10 border border-primary/20 text-primary rounded truncate max-w-[150px]">
-                    {selectedFileName}
+              <label className="border-2 border-dashed border-cs-border hover:border-cs-cobalt rounded-2xl p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-cs-bg min-h-[190px] transition-colors">
+                <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                <UploadCloud className="h-7 w-7 text-cs-cobalt mb-2" />
+                <span className="text-xs font-bold text-cs-ink">Upload QR Image</span>
+                <span className="text-[11px] text-cs-inkMuted mt-1">PNG, JPG, WebP, or screenshot</span>
+                {selectedSourceName && (
+                  <span className="mt-2.5 px-2.5 py-0.5 rounded-full bg-cs-lavender text-cs-cobalt text-[10px] font-mono truncate max-w-[160px]">
+                    {selectedSourceName}
                   </span>
                 )}
               </label>
 
-              {/* Camera Scanner Viewport */}
-              <div className="border border-slate-200 dark:border-[#27354D] rounded-2xl p-4 flex flex-col items-center justify-center text-center bg-slate-50/50 dark:bg-[#172238]/40 relative min-h-[190px]">
+              <div className="border border-cs-border rounded-2xl p-4 flex flex-col items-center justify-center text-center bg-cs-bg min-h-[190px]">
                 {isCameraActive ? (
-                  <div className="relative w-full h-[150px] flex items-center justify-center overflow-hidden rounded-xl bg-black">
+                  <div className="relative w-full h-[155px] rounded-xl overflow-hidden bg-black">
                     <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
                     <canvas ref={canvasRef} className="hidden" />
-                    <div className="absolute inset-0 border-2 border-primary/60 border-dashed rounded-xl pointer-events-none animate-pulse" />
                     <button
+                      type="button"
                       onClick={stopCamera}
-                      className="absolute bottom-2 px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold rounded-lg shadow-md cursor-pointer flex items-center gap-1"
+                      className="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-lg bg-cs-coral text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                     >
-                      <VideoOff className="h-3 w-3" /> Stop Camera
+                      <VideoOff className="h-3 w-3" /> Stop
                     </button>
                   </div>
                 ) : (
                   <>
-                    <Camera className="h-7 w-7 text-primary mb-2" />
-                    <h3 className="font-semibold text-xs text-slate-900 dark:text-[#F5F7FC]">Direct Camera Feed</h3>
-                    <p className="text-[11px] text-slate-500 dark:text-[#A7B3C8] mt-1 max-w-[160px]">
-                      Capture barcodes with your camera.
-                    </p>
-                    {cameraError && (
-                      <p className="text-[10px] text-rose-500 mt-1 max-w-[180px] leading-tight">
-                        {cameraError}
-                      </p>
-                    )}
+                    <Camera className="h-7 w-7 text-cs-teal mb-2" />
+                    <span className="text-xs font-bold text-cs-ink">Camera Scanner</span>
+                    <span className="text-[11px] text-cs-inkMuted mt-1">Scan a QR code with your webcam</span>
+                    {cameraError && <p className="text-[10px] text-cs-coral mt-1">{cameraError}</p>}
                     <button
+                      type="button"
                       onClick={startCamera}
-                      className="mt-3 px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                      className="mt-3 px-3.5 py-1.5 bg-cs-cobalt hover:bg-cs-cobaltHover text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
                     >
                       Start Camera
                     </button>
@@ -255,12 +245,13 @@ export const QrScanner: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex justify-between items-center text-xs text-slate-500 dark:text-[#A7B3C8] pt-1">
-              <span>Client-side optical decoding via jsQR</span>
-              {(selectedFileName || decodedContent) && (
+            <div className="flex items-center justify-between text-xs text-cs-inkMuted">
+              <span>Local optical decode via jsQR</span>
+              {(selectedSourceName || decodedContent) && (
                 <button
+                  type="button"
                   onClick={handleReset}
-                  className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-[#F5F7FC] flex items-center gap-1 cursor-pointer"
+                  className="hover:text-cs-ink flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="h-3 w-3" /> Reset
                 </button>
@@ -268,22 +259,20 @@ export const QrScanner: React.FC = () => {
             </div>
           </div>
 
-          {/* SAMPLES SECTION */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#A7B3C8]">
-              Interactive Test Payloads
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cs-inkMuted">
+              Sample Decoded Payloads
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {samplePayloads.map((sample, idx) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {samplePayloads.map((sample) => (
                 <button
-                  key={idx}
-                  onClick={() => triggerEvaluation(sample.content, sample.label)}
-                  className="p-3.5 rounded-xl border bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#172238] text-left flex flex-col justify-between border-slate-200 dark:border-[#27354D] transition-all group shadow-xs min-h-[90px] cursor-pointer"
+                  key={sample.label}
+                  type="button"
+                  onClick={() => void evaluatePayload(sample.content, sample.label)}
+                  className="p-3.5 rounded-2xl border border-cs-border bg-cs-surface hover:border-cs-cobalt/40 hover:bg-cs-lavender/35 text-left transition-colors cursor-pointer"
                 >
-                  <h4 className="font-bold text-xs text-slate-900 dark:text-[#F5F7FC] group-hover:text-primary transition-colors">
-                    {sample.label}
-                  </h4>
-                  <p className="text-[10px] text-slate-500 dark:text-[#A7B3C8] truncate w-full mt-1.5 font-mono">
+                  <p className="text-xs font-bold text-cs-ink">{sample.label}</p>
+                  <p className="text-[11px] font-mono text-cs-inkMuted truncate mt-0.5">
                     {sample.content}
                   </p>
                 </button>
@@ -292,55 +281,41 @@ export const QrScanner: React.FC = () => {
           </div>
         </div>
 
-        {/* RESULTS PANEL (5 cols) */}
-        <div className="lg:col-span-5">
-          <AnimatePresence mode="wait">
-            {isScanning && (
-              <StepProgressScanner onComplete={handleScanComplete} />
-            )}
+        <div className="lg:col-span-6 space-y-4">
+          {(isAnalyzing || aiLoading) && !result && (
+            <div className="cs-card rounded-3xl p-8 flex items-center justify-center gap-2 text-xs text-cs-inkMuted">
+              <Loader2 className="h-4 w-4 animate-spin text-cs-cobalt" />
+              <span>Decoding &amp; analyzing QR payload...</span>
+            </div>
+          )}
 
-            {!isScanning && !showResults && (
-              <motion.div
-                key="empty"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="bg-white dark:bg-[#111A2E] border border-dashed border-slate-200 dark:border-[#27354D] rounded-2xl p-8 text-center space-y-3 py-16"
-              >
-                <div className="p-3.5 bg-slate-100 dark:bg-[#172238] rounded-full w-fit mx-auto text-slate-400">
-                  <QrCode className="h-7 w-7" />
-                </div>
-                <h3 className="font-bold text-sm text-slate-800 dark:text-[#F5F7FC]">
-                  Awaiting QR Barcode
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-[#A7B3C8] max-w-xs mx-auto leading-relaxed">
-                  Upload a QR image, scan with your camera, or select a test payload to evaluate redirection destinations.
-                </p>
-              </motion.div>
-            )}
+          {decodedContent && (
+            <div className="cs-card rounded-2xl p-4 space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-cs-inkMuted">
+                Original Decoded Content (Not Auto-Opened)
+              </span>
+              <p className="font-mono text-xs text-cs-ink break-all select-all p-2.5 rounded-xl bg-cs-bg border border-cs-border">
+                {decodedContent}
+              </p>
+            </div>
+          )}
 
-            {!isScanning && showResults && result && (
-              <motion.div
-                key="results"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                className="space-y-4"
-              >
-                {/* Decoded Raw Payload Box */}
-                <div className="p-4 bg-slate-50 dark:bg-[#172238]/60 border border-slate-200 dark:border-[#27354D] rounded-2xl space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#A7B3C8]">
-                    Decoded Payload (Pre-Navigation Verification)
-                  </span>
-                  <p className="font-mono text-xs font-semibold text-slate-900 dark:text-[#F5F7FC] break-all select-all">
-                    {decodedContent}
-                  </p>
-                </div>
-
-                <SecurityResultCard result={result} />
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {result ? (
+            <SecurityResultCard
+              result={result}
+              aiExplanation={aiExplanation}
+              aiLoading={aiLoading}
+              savedRecord={savedRecord}
+            />
+          ) : (
+            <div className="cs-card border-dashed rounded-3xl p-10 text-center space-y-3">
+              <QrIllustration className="w-14 h-14 mx-auto" />
+              <h3 className="font-display text-sm font-bold text-cs-ink">Awaiting QR Code</h3>
+              <p className="text-xs text-cs-inkMuted max-w-sm mx-auto leading-relaxed">
+                Upload a QR image or use your camera to inspect decoded text or URL destinations safely.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

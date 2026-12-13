@@ -1,264 +1,329 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Shield, Menu, X, Sun, Moon, LogOut,
-  User as UserIcon, Settings, ShieldAlert, ChevronDown
+  LayoutDashboard,
+  Globe,
+  MessageSquare,
+  QrCode,
+  FileSearch,
+  KeyRound,
+  Lock,
+  Code2,
+  FileBarChart2,
+  Menu,
+  X,
+  Sun,
+  Moon,
+  LogOut,
+  User as UserIcon,
+  Settings,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../hooks/useToast';
-import { motion, AnimatePresence } from 'framer-motion';
+import { CyberShieldLogo } from './CyberShieldLogo';
+
+interface NavItem {
+  name: string;
+  path: string;
+  icon: React.ReactNode;
+}
+
+const SIDEBAR_NAV_ITEMS: NavItem[] = [
+  { name: 'Security Hub', path: '/hub', icon: <LayoutDashboard className="h-4 w-4" /> },
+  { name: 'URL Analyzer', path: '/url-analyzer', icon: <Globe className="h-4 w-4" /> },
+  { name: 'Phishing Detector', path: '/phishing-detector', icon: <MessageSquare className="h-4 w-4" /> },
+  { name: 'QR Safety Checker', path: '/qr-scanner', icon: <QrCode className="h-4 w-4" /> },
+  { name: 'File Safety Analyzer', path: '/file-analyzer', icon: <FileSearch className="h-4 w-4" /> },
+  { name: 'Password Checker', path: '/password-checker', icon: <KeyRound className="h-4 w-4" /> },
+  { name: 'Password Generator', path: '/password-generator', icon: <Lock className="h-4 w-4" /> },
+  { name: 'API Key & Secret Detector', path: '/secret-detector', icon: <Code2 className="h-4 w-4" /> },
+  { name: 'Security Reports', path: '/reports', icon: <FileBarChart2 className="h-4 w-4" /> },
+];
+
+interface SidebarNavProps {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}
+
+export const SidebarNav: React.FC<SidebarNavProps> = ({ collapsed = false, onNavigate }) => {
+  const location = useLocation();
+
+  const isActive = (path: string) =>
+    location.pathname === path || location.pathname.startsWith(`${path}/`);
+
+  return (
+    <nav aria-label="Primary security navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto overflow-x-hidden">
+      {SIDEBAR_NAV_ITEMS.map((item) => {
+        const active = isActive(item.path);
+        return (
+          <Link
+            key={item.path}
+            to={item.path}
+            onClick={onNavigate}
+            title={collapsed ? item.name : undefined}
+            aria-label={item.name}
+            aria-current={active ? 'page' : undefined}
+            className={`group relative flex items-center ${
+              collapsed ? 'justify-center px-2.5' : 'gap-3 px-3'
+            } py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              active
+                ? 'bg-cs-lavender text-cs-cobalt border border-cs-border'
+                : 'text-cs-inkMuted hover:text-cs-ink hover:bg-cs-surfaceAlt border border-transparent'
+            }`}
+          >
+            <span className={`shrink-0 ${active ? 'text-cs-cobalt' : 'text-cs-inkMuted group-hover:text-cs-ink'}`}>
+              {item.icon}
+            </span>
+            {!collapsed && <span className="truncate">{item.name}</span>}
+
+            {collapsed && (
+              <span
+                role="tooltip"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-cs-ink text-white text-[11px] font-semibold whitespace-nowrap shadow-cs-md z-50"
+              >
+                {item.name}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+};
 
 interface NavbarProps {
   theme: 'dark' | 'light';
   toggleTheme: () => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ theme, toggleTheme }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
+export const Navbar: React.FC<NavbarProps> = ({
+  theme,
+  toggleTheme,
+  sidebarCollapsed,
+  onToggleSidebar,
+}) => {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const location = useLocation();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { user, guestMode, isAuthenticated, logout } = useAuth();
+  const { user, guestMode, logout, profileSyncWarning } = useAuth();
 
-  // Scroll detection to maintain consistent navbar height with subtle backdrop elevation
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 10);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  // Close menus on route navigation
-  useEffect(() => {
-    setIsOpen(false);
-    setShowDropdown(false);
+    setDrawerOpen(false);
+    setMenuOpen(false);
   }, [location.pathname]);
 
-  // Click outside listener for profile dropdown
   useEffect(() => {
-    const clickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
+        setMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', clickOutside);
-    return () => document.removeEventListener('mousedown', clickOutside);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
-  const navLinks = [
-    { name: 'Home', path: '/home' },
-    { name: 'Security Hub', path: '/hub' },
-    { name: 'Security Reports', path: '/dashboard' },
-    { name: 'About', path: '/about' },
-    { name: 'Contact', path: '/contact' },
-  ];
+  const currentTitle =
+    SIDEBAR_NAV_ITEMS.find((item) => location.pathname.startsWith(item.path))?.name ||
+    (location.pathname === '/shield-ai'
+      ? 'ShieldAI'
+      : location.pathname === '/profile'
+      ? 'Profile'
+      : location.pathname === '/settings'
+      ? 'Settings'
+      : 'CyberShield');
 
-  const isActive = (path: string) => {
-    if (path === '/home') {
-      return location.pathname === '/home';
-    }
-    return location.pathname.startsWith(path);
-  };
-
-  const handleLogoutAction = async () => {
-    setShowDropdown(false);
-    await logout();
-    showToast('Logged Out', 'Your session has ended successfully.', 'info');
-    navigate('/auth');
-  };
-
-  // Derive dynamic user display details (never hardcoded)
   const displayName = guestMode
-    ? 'Guest User'
-    : user?.firstName
-      ? `${user.firstName}${user.lastName ? ` ${user.lastName.charAt(0)}.` : ''}`
-      : 'Authenticated User';
+    ? 'Guest Analyst'
+    : user?.displayName || user?.firstName || 'Analyst';
 
-  const userInitials = guestMode
+  const initials = guestMode
     ? 'G'
-    : user?.firstName
-      ? user.firstName.charAt(0).toUpperCase()
-      : 'U';
+    : (user?.firstName?.charAt(0) || user?.email?.charAt(0) || 'U').toUpperCase();
 
-  const userEmail = guestMode ? 'Local sandbox session' : user?.email || 'Authenticated Account';
+  const userEmail = guestMode ? 'Temporary anonymous session' : user?.email || '';
+
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    setDrawerOpen(false);
+    try {
+      await logout();
+      showToast('Signed Out', 'Your session has ended securely.', 'info');
+      navigate('/auth', { replace: true });
+    } catch {
+      showToast('Sign Out Error', 'Could not complete sign out. Please try again.', 'danger');
+    }
+  };
 
   return (
-    <header
-      className={`sticky top-0 z-40 w-full transition-all duration-200 border-b ${
-        isScrolled
-          ? 'h-14 bg-white/95 dark:bg-[#0B1020]/95 backdrop-blur-md border-slate-200 dark:border-[#27354D] shadow-sm shadow-slate-950/5'
-          : 'h-16 bg-white/80 dark:bg-[#0B1020]/80 backdrop-blur-sm border-slate-200/80 dark:border-[#27354D]/80'
-      }`}
-    >
-      <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-        {/* Brand Logo */}
-        <Link to="/home" className="flex items-center gap-2.5 group shrink-0">
-          <div className="p-1.5 bg-primary/10 rounded-lg group-hover:bg-primary/20 transition-colors border border-primary/20">
-            <Shield className="h-5 w-5 text-primary" />
-          </div>
-          <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-[#F5F7FC]">
-            Cyber<span className="text-primary font-extrabold">Shield</span>
-          </span>
-        </Link>
-
-        {/* Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-1 lg:gap-2">
-          {navLinks.map((link) => (
-            <Link
-              key={link.path}
-              to={link.path}
-              className={`px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium transition-colors relative ${
-                isActive(link.path)
-                  ? 'text-primary font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-[#A7B3C8] dark:hover:text-[#F5F7FC]'
-              }`}
+    <>
+      <header className="sticky top-0 z-30 h-16 border-b border-cs-border bg-cs-bg/90 backdrop-blur-md">
+        <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-cs-border bg-cs-surface text-cs-ink hover:bg-cs-surfaceAlt cursor-pointer"
+              aria-label="Open navigation menu"
             >
-              {link.name}
-              {isActive(link.path) && (
-                <motion.span
-                  layoutId="activeNavIndicator"
-                  className="absolute bottom-0 left-2 right-2 h-0.5 bg-primary rounded-full"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                />
-              )}
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden lg:inline-flex p-2 rounded-xl border border-cs-border bg-cs-surface text-cs-inkMuted hover:text-cs-ink hover:bg-cs-surfaceAlt transition-colors cursor-pointer"
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
+
+            <Link to="/hub" className="lg:hidden flex items-center gap-2 shrink-0">
+              <CyberShieldLogo size="sm" showText />
             </Link>
-          ))}
-        </nav>
 
-        {/* Right Action Cluster */}
-        <div className="hidden md:flex items-center gap-3">
-          {/* Theme Toggle Button */}
-          <button
-            onClick={toggleTheme}
-            className="p-2 rounded-lg border border-slate-200 dark:border-[#27354D] hover:bg-slate-100 dark:hover:bg-[#172238] text-slate-600 dark:text-[#A7B3C8] transition-colors cursor-pointer"
-            aria-label="Toggle Theme"
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4 text-slate-700" />}
-          </button>
+            <div className="hidden lg:flex items-center gap-2.5 min-w-0">
+              <h1 className="font-display text-sm font-bold text-cs-ink truncate">
+                {currentTitle}
+              </h1>
+              {guestMode && (
+                <span className="px-2.5 py-0.5 rounded-full bg-cs-coral/20 border border-cs-coral/40 text-[11px] font-semibold text-cs-ink">
+                  Temporary Guest Session
+                </span>
+              )}
+              {profileSyncWarning && (
+                <span
+                  title={profileSyncWarning}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cs-surfaceAlt text-[11px] text-cs-inkMuted"
+                >
+                  <AlertTriangle className="h-3 w-3 text-cs-coral" />
+                  <span>Local profile mode</span>
+                </span>
+              )}
+            </div>
+          </div>
 
-          {/* Quick Action: Start Scan */}
-          <Link
-            to="/hub"
-            className="px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
-          >
-            Security Hub
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/"
+              className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-cs-border bg-cs-surface hover:bg-cs-surfaceAlt text-xs font-semibold text-cs-inkMuted hover:text-cs-ink transition-colors"
+            >
+              <span>Public Site</span>
+              <ExternalLink className="h-3 w-3" />
+            </Link>
 
-          {/* User Profile Component & Compact Dropdown */}
-          {isAuthenticated && (
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="p-2 rounded-xl border border-cs-border bg-cs-surface hover:bg-cs-surfaceAlt text-cs-inkMuted transition-colors cursor-pointer"
+              aria-label="Toggle color theme"
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
             <div className="relative" ref={dropdownRef}>
               <button
-                onClick={() => setShowDropdown(!showDropdown)}
-                className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full border border-slate-200 dark:border-[#27354D] hover:border-primary/50 dark:hover:border-primary/50 bg-slate-50/50 dark:bg-[#111A2E] text-slate-800 dark:text-[#F5F7FC] transition-all cursor-pointer group"
-                aria-expanded={showDropdown}
-                aria-label="User profile menu"
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                aria-label="User account menu"
+                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border border-cs-border bg-cs-surface hover:border-cs-cobalt/40 transition-colors cursor-pointer"
               >
-                {/* 32-34px Compact Circular Avatar */}
                 {user?.photoURL && !guestMode ? (
                   <img
                     src={user.photoURL}
                     alt={displayName}
-                    className="h-8 w-8 rounded-full object-cover border border-slate-200 dark:border-[#27354D]"
+                    className="h-7 w-7 rounded-full object-cover"
                   />
                 ) : (
-                  <div className="h-8 w-8 rounded-full bg-primary/10 border border-primary/30 text-primary flex items-center justify-center font-bold text-xs select-none">
-                    {userInitials}
+                  <div className="h-7 w-7 rounded-full bg-cs-lavender border border-cs-border text-cs-cobalt flex items-center justify-center text-xs font-bold">
+                    {initials}
                   </div>
                 )}
-
-                {/* Truncated Name (Prevents layout overflow on long names) */}
-                <span className="text-xs font-semibold max-w-[110px] truncate text-left">
+                <span className="hidden sm:inline text-xs font-semibold text-cs-ink max-w-[130px] truncate">
                   {displayName}
                 </span>
-
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-slate-400 group-hover:text-primary transition-transform duration-200 ${
-                    showDropdown ? 'rotate-180 text-primary' : ''
+                  className={`h-3.5 w-3.5 text-cs-inkMuted transition-transform ${
+                    menuOpen ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
-              {/* Compact Profile Dropdown Menu */}
               <AnimatePresence>
-                {showDropdown && (
+                {menuOpen && (
                   <motion.div
+                    role="menu"
                     initial={{ opacity: 0, y: 6, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.98 }}
                     transition={{ duration: 0.12 }}
-                    className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 dark:border-[#27354D] shadow-lg bg-white dark:bg-[#111A2E] py-1.5 z-50 text-left"
+                    className="absolute right-0 mt-2 w-60 rounded-2xl border border-cs-border bg-cs-surface shadow-cs-md py-1.5 z-50 text-left"
                   >
-                    {/* User Summary Header */}
-                    <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-[#172238] flex items-center gap-2.5">
-                      {user?.photoURL && !guestMode ? (
-                        <img
-                          src={user.photoURL}
-                          alt={displayName}
-                          className="h-8 w-8 rounded-full object-cover border border-slate-200 dark:border-[#27354D] shrink-0"
-                        />
-                      ) : (
-                        <div className="h-8 w-8 rounded-full bg-primary/10 border border-primary/30 text-primary flex items-center justify-center font-bold text-xs shrink-0 select-none">
-                          {userInitials}
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-900 dark:text-[#F5F7FC] truncate">
-                          {displayName}
-                        </p>
-                        <p className="text-[10px] text-slate-500 dark:text-[#A7B3C8] truncate">
-                          {userEmail}
-                        </p>
-                      </div>
+                    <div className="px-3.5 py-2.5 border-b border-cs-border">
+                      <p className="text-xs font-bold text-cs-ink truncate">{displayName}</p>
+                      <p className="text-[11px] text-cs-inkMuted truncate">{userEmail}</p>
                     </div>
 
-                    {/* Navigation Items */}
                     <div className="py-1">
                       <button
+                        type="button"
+                        role="menuitem"
                         onClick={() => {
-                          setShowDropdown(false);
+                          setMenuOpen(false);
                           navigate('/profile');
                         }}
-                        className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-[#A7B3C8] hover:text-slate-900 dark:hover:text-[#F5F7FC] hover:bg-slate-50 dark:hover:bg-[#172238] flex items-center gap-2.5 transition-colors cursor-pointer"
+                        className="w-full px-3.5 py-2 text-xs font-semibold text-cs-inkMuted hover:text-cs-ink hover:bg-cs-surfaceAlt flex items-center gap-2.5 cursor-pointer"
                       >
-                        <UserIcon className="h-3.5 w-3.5 text-primary" />
-                        <span>Profile Identity</span>
+                        <UserIcon className="h-3.5 w-3.5 text-cs-cobalt" />
+                        <span>Profile</span>
                       </button>
 
                       <button
+                        type="button"
+                        role="menuitem"
                         onClick={() => {
-                          setShowDropdown(false);
+                          setMenuOpen(false);
                           navigate('/settings');
                         }}
-                        className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-[#A7B3C8] hover:text-slate-900 dark:hover:text-[#F5F7FC] hover:bg-slate-50 dark:hover:bg-[#172238] flex items-center gap-2.5 transition-colors cursor-pointer"
+                        className="w-full px-3.5 py-2 text-xs font-semibold text-cs-inkMuted hover:text-cs-ink hover:bg-cs-surfaceAlt flex items-center gap-2.5 cursor-pointer"
                       >
-                        <Settings className="h-3.5 w-3.5 text-primary" />
-                        <span>Account Settings</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setShowDropdown(false);
-                          navigate('/dashboard');
-                        }}
-                        className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-[#A7B3C8] hover:text-slate-900 dark:hover:text-[#F5F7FC] hover:bg-slate-50 dark:hover:bg-[#172238] flex items-center gap-2.5 transition-colors cursor-pointer"
-                      >
-                        <ShieldAlert className="h-3.5 w-3.5 text-primary" />
-                        <span>Security Reports</span>
+                        <Settings className="h-3.5 w-3.5 text-cs-cobalt" />
+                        <span>Settings</span>
                       </button>
                     </div>
 
-                    <div className="h-px bg-slate-100 dark:bg-[#172238] my-1" />
+                    <div className="h-px bg-cs-border my-1" />
 
-                    {/* Sign Out Button */}
                     <button
-                      onClick={handleLogoutAction}
-                      className="w-full text-left px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-[#F87171] hover:bg-rose-50 dark:hover:bg-rose-950/20 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="w-full px-3.5 py-2 text-xs font-bold text-cs-coral hover:bg-cs-coral/10 flex items-center gap-2.5 cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" />
                       <span>Sign Out</span>
@@ -267,105 +332,80 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, toggleTheme }) => {
                 )}
               </AnimatePresence>
             </div>
-          )}
+          </div>
         </div>
+      </header>
 
-        {/* Mobile Navigation Header Controls */}
-        <div className="md:hidden flex items-center gap-2">
-          <button
-            onClick={toggleTheme}
-            className="p-2 rounded-lg border border-slate-200 dark:border-[#27354D] text-slate-600 dark:text-[#A7B3C8]"
-            aria-label="Toggle Theme"
-          >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-
-          <button
-            onClick={() => setIsOpen(!isOpen)}
-            className="p-2 rounded-lg text-slate-700 dark:text-[#F5F7FC] hover:bg-slate-100 dark:hover:bg-[#172238] focus:outline-none transition-colors"
-            aria-label="Toggle Menu"
-          >
-            {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Drawer Menu */}
+      {/* Responsive Mobile Navigation Drawer */}
       <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="md:hidden bg-white dark:bg-[#0B1020] border-b border-slate-200 dark:border-[#27354D] px-4 py-3 shadow-xl overflow-hidden text-left"
-          >
-            {/* Authenticated user preview in mobile */}
-            {isAuthenticated && (
-              <div className="p-3 mb-2 rounded-xl bg-slate-50 dark:bg-[#111A2E] border border-slate-200 dark:border-[#27354D] flex items-center gap-3">
-                {user?.photoURL && !guestMode ? (
-                  <img
-                    src={user.photoURL}
-                    alt={displayName}
-                    className="h-9 w-9 rounded-full object-cover border border-slate-200 dark:border-[#27354D]"
-                  />
-                ) : (
-                  <div className="h-9 w-9 rounded-full bg-primary/10 border border-primary/30 text-primary flex items-center justify-center font-bold text-xs select-none">
-                    {userInitials}
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-slate-900 dark:text-[#F5F7FC] truncate">
-                    {displayName}
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-[#A7B3C8] truncate">
-                    {userEmail}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-col space-y-1">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                    isActive(link.path)
-                      ? 'bg-primary/10 text-primary font-bold'
-                      : 'text-slate-700 dark:text-[#A7B3C8] hover:bg-slate-100 dark:hover:bg-[#172238]'
-                  }`}
-                >
-                  {link.name}
+        {drawerOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDrawerOpen(false)}
+              className="fixed inset-0 z-40 bg-cs-ink/45 backdrop-blur-xs lg:hidden"
+              aria-hidden="true"
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+              aria-label="Mobile navigation drawer"
+              className="fixed inset-y-0 left-0 z-50 w-72 bg-cs-surface border-r border-cs-border flex flex-col lg:hidden"
+            >
+              <div className="h-16 px-4 flex items-center justify-between border-b border-cs-border">
+                <Link to="/hub" onClick={() => setDrawerOpen(false)}>
+                  <CyberShieldLogo size="sm" showText />
                 </Link>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Close navigation drawer"
+                  className="p-2 rounded-xl text-cs-inkMuted hover:bg-cs-surfaceAlt"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
 
-              {isAuthenticated && (
-                <>
-                  <div className="h-px bg-slate-100 dark:bg-[#27354D] my-1" />
-                  <Link
-                    to="/profile"
-                    className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-[#A7B3C8] hover:bg-slate-100 dark:hover:bg-[#172238] flex items-center gap-2"
-                  >
-                    <UserIcon className="h-3.5 w-3.5 text-primary" /> Profile Identity
-                  </Link>
-                  <Link
-                    to="/settings"
-                    className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-[#A7B3C8] hover:bg-slate-100 dark:hover:bg-[#172238] flex items-center gap-2"
-                  >
-                    <Settings className="h-3.5 w-3.5 text-primary" /> Settings
-                  </Link>
-                  <button
-                    onClick={handleLogoutAction}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 dark:text-[#F87171] hover:bg-rose-50 dark:hover:bg-rose-950/20 flex items-center gap-2"
-                  >
-                    <LogOut className="h-3.5 w-3.5" /> Sign Out Session
-                  </button>
-                </>
-              )}
-            </div>
-          </motion.div>
+              <SidebarNav onNavigate={() => setDrawerOpen(false)} />
+
+              <div className="p-3 border-t border-cs-border space-y-1">
+                <Link
+                  to="/"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-cs-inkMuted hover:bg-cs-surfaceAlt"
+                >
+                  <ExternalLink className="h-4 w-4 text-cs-cobalt" /> Public Landing Page
+                </Link>
+                <Link
+                  to="/profile"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-cs-inkMuted hover:bg-cs-surfaceAlt"
+                >
+                  <UserIcon className="h-4 w-4 text-cs-cobalt" /> Profile
+                </Link>
+                <Link
+                  to="/settings"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-cs-inkMuted hover:bg-cs-surfaceAlt"
+                >
+                  <Settings className="h-4 w-4 text-cs-cobalt" /> Settings
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-cs-coral hover:bg-cs-coral/10"
+                >
+                  <LogOut className="h-4 w-4" /> Sign Out
+                </button>
+              </div>
+            </motion.aside>
+          </>
         )}
       </AnimatePresence>
-    </header>
+    </>
   );
 };

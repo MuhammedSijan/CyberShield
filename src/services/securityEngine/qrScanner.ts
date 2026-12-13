@@ -1,6 +1,7 @@
 import jsQR from 'jsqr';
 import type { SecurityAuditResult, SecurityFinding } from './types';
 import { analyzeUrlSafety } from './urlAnalyzer';
+import { assessRisk } from './riskEngine';
 
 export interface DecodedQrPayload {
   rawContent: string;
@@ -8,72 +9,59 @@ export interface DecodedQrPayload {
   formattedSummary: string;
 }
 
-/**
- * Parses and categorizes decoded QR payload
- */
 export function categorizeQrPayload(content: string): DecodedQrPayload {
   const trimmed = content.trim();
 
-  // Check URL
-  if (/^https?:\/\//i.test(trimmed) || /^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(trimmed)) {
+  if (/^https?:\/\//i.test(trimmed) || /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(trimmed)) {
     return {
       rawContent: trimmed,
       payloadType: 'url',
-      formattedSummary: `Web Destination: ${trimmed.length > 50 ? `${trimmed.substring(0, 47)}...` : trimmed}`
+      formattedSummary: `Web Destination: ${trimmed.length > 55 ? `${trimmed.substring(0, 52)}...` : trimmed}`,
     };
   }
 
-  // Check Wi-Fi configuration (WIFI:S:MyNetwork;T:WPA;P:MyPassword;;)
   if (/^WIFI:/i.test(trimmed)) {
     const ssidMatch = trimmed.match(/S:([^;]+)/i);
     const ssid = ssidMatch ? ssidMatch[1] : 'Unknown';
     return {
       rawContent: trimmed,
       payloadType: 'wifi',
-      formattedSummary: `Wi-Fi Network Configuration (SSID: ${ssid})`
+      formattedSummary: `Wi-Fi Network Configuration (SSID: ${ssid})`,
     };
   }
 
-  // Check Cryptocurrency address (e.g. bitcoin:..., ethereum:...)
-  if (/^(bitcoin|ethereum|solana|litecoin):/i.test(trimmed) || /^(0x[a-fA-F0-9]{40}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})/i.test(trimmed)) {
+  if (/^(bitcoin|ethereum|solana|litecoin):/i.test(trimmed) || /^(0x[a-fA-F0-9]{40}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/i.test(trimmed)) {
     return {
       rawContent: trimmed,
       payloadType: 'crypto',
-      formattedSummary: `Cryptocurrency Wallet Address: ${trimmed.substring(0, 24)}...`
+      formattedSummary: `Cryptocurrency Wallet Address: ${trimmed.substring(0, 26)}...`,
     };
   }
 
-  // Check vCard contact
   if (/^BEGIN:VCARD/i.test(trimmed)) {
     const fnMatch = trimmed.match(/FN:([^\r\n]+)/i);
     const name = fnMatch ? fnMatch[1] : 'Contact';
     return {
       rawContent: trimmed,
       payloadType: 'vcard',
-      formattedSummary: `vCard Contact Profile (${name})`
+      formattedSummary: `vCard Contact Profile (${name})`,
     };
   }
 
   return {
     rawContent: trimmed,
     payloadType: 'text',
-    formattedSummary: `Plain Text String (${trimmed.length} characters)`
+    formattedSummary: `Plain Text String (${trimmed.length} characters)`,
   };
 }
 
-/**
- * Decodes QR code from an HTML Image Element or HTML Canvas Element
- */
 export function decodeQrFromImageData(imageData: ImageData): string | null {
   const code = jsQR(imageData.data, imageData.width, imageData.height, {
-    inversionAttempts: 'attemptBoth'
+    inversionAttempts: 'attemptBoth',
   });
   return code ? code.data : null;
 }
 
-/**
- * Decodes QR code from an image File object
- */
 export async function decodeQrFromFile(file: File): Promise<string | null> {
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -93,8 +81,7 @@ export async function decodeQrFromFile(file: File): Promise<string | null> {
 
         try {
           const imageData = ctx.getImageData(0, 0, img.width, img.height);
-          const result = decodeQrFromImageData(imageData);
-          resolve(result);
+          resolve(decodeQrFromImageData(imageData));
         } catch {
           resolve(null);
         }
@@ -107,101 +94,129 @@ export async function decodeQrFromFile(file: File): Promise<string | null> {
   });
 }
 
-/**
- * Evaluates decoded QR code content and generates unified SecurityAuditResult
- */
 export function analyzeQrSafety(decodedContent: string): SecurityAuditResult {
   const limitations: string[] = [
-    'QR optical decode and payload evaluation performed locally in browser memory.',
-    'Decoded destinations are not visited automatically to prevent drive-by attacks.'
+    'QR optical decoding and payload parsing run 100% locally in browser memory.',
+    'Decoded URLs are NEVER opened automatically to protect against drive-by redirects or phishing.',
   ];
 
   const categorized = categorizeQrPayload(decodedContent);
 
-  // If payload is a URL, pipe into our shared URL analyzer!
   if (categorized.payloadType === 'url') {
     const urlResult = analyzeUrlSafety(categorized.rawContent);
 
-    // Adapt to QR tool context
     const findings: SecurityFinding[] = [
       {
         id: 'qr_redirection_payload',
         title: 'QR Code Contains Web Redirection URL',
-        description: 'Scanning this QR code on a mobile device prompts the browser to open the target destination. Review the verified domain before visiting.',
-        severity: urlResult.riskLevel === 'High risk' ? 'high' : 'info',
+        description: 'Scanning this QR code prompts a device browser to open the destination URL shown below. Inspect the apex domain before visiting.',
+        severity: urlResult.riskLevel === 'High risk' || urlResult.riskLevel === 'Confirmed malicious' ? 'high' : 'info',
         source: 'deterministic',
-        evidence: categorized.rawContent
+        evidence: categorized.rawContent,
       },
-      ...urlResult.findings
+      ...urlResult.findings,
     ];
+
+    const assessed = assessRisk({
+      findings,
+      isFailed: urlResult.overallStatus === 'failed',
+      externalVerification: urlResult.externalVerification,
+    });
 
     return {
       ...urlResult,
       toolId: 'qr-scanner',
-      toolName: 'QR Code Safety Scanner',
+      toolName: 'QR Code Safety Checker',
       inputType: 'qr',
       inputSummary: categorized.formattedSummary,
+      overallStatus: assessed.overallStatus,
+      riskLevel: assessed.riskLevel,
+      riskScore: assessed.riskScore,
+      confidence: assessed.confidence,
       findings,
       recommendedActions: [
-        'Inspect the destination domain shown above before opening on your mobile device.',
-        ...urlResult.recommendedActions
+        'Review the decoded destination URL carefully before opening it on your device.',
+        ...urlResult.recommendedActions,
       ],
-      analysisLimitations: limitations
+      analysisLimitations: limitations,
+      rawDetails: {
+        ...(urlResult.rawDetails || {}),
+        rawContent: decodedContent,
+        payloadType: categorized.payloadType,
+      },
     };
   }
 
-  // Non-URL Payloads (Wi-Fi, Crypto, Plain Text, vCard)
   const findings: SecurityFinding[] = [];
-
   if (categorized.payloadType === 'wifi') {
     findings.push({
       id: 'qr_wifi_credentials',
       title: 'Wi-Fi Network Configuration Payload',
-      description: 'The QR code contains network credentials for an automated wireless connection.',
-      severity: 'info',
+      description: 'Contains wireless network SSID and credentials for automatic connection. Verify you trust the network owner before joining.',
+      severity: 'low',
       source: 'deterministic',
-      evidence: categorized.formattedSummary
+      evidence: categorized.formattedSummary,
     });
   } else if (categorized.payloadType === 'crypto') {
     findings.push({
       id: 'qr_crypto_address',
       title: 'Cryptocurrency Wallet Address',
-      description: 'The QR code contains a public cryptocurrency payment key. Verify the full address matches your intended recipient before sending funds.',
+      description: 'Contains a cryptocurrency payment URI or wallet address. Verify every character with the intended recipient before transferring funds.',
       severity: 'low',
       source: 'deterministic',
-      evidence: categorized.rawContent
+      evidence: categorized.rawContent,
+    });
+  } else if (categorized.payloadType === 'vcard') {
+    findings.push({
+      id: 'qr_vcard_contact',
+      title: 'Contact Card (vCard) Payload',
+      description: 'Contains contact details for address book import.',
+      severity: 'info',
+      source: 'deterministic',
+      evidence: categorized.formattedSummary,
     });
   } else {
     findings.push({
       id: 'qr_static_text',
       title: 'Static Plain Text Payload',
-      description: 'The QR code contains static text that does not prompt automatic network connections or web redirection.',
+      description: 'Contains plain text without a web URL or network configuration trigger.',
       severity: 'info',
       source: 'deterministic',
-      evidence: categorized.formattedSummary
+      evidence: categorized.formattedSummary,
     });
   }
 
+  const assessed = assessRisk({
+    findings,
+    externalVerification: {
+      provider: 'None',
+      status: 'not-applicable',
+      summary: 'Non-URL QR payload inspected locally.',
+    },
+  });
+
   return {
     toolId: 'qr-scanner',
-    toolName: 'QR Code Safety Scanner',
+    toolName: 'QR Code Safety Checker',
     inputType: 'qr',
     inputSummary: categorized.formattedSummary,
-    overallStatus: 'clean',
-    riskLevel: 'No obvious risk detected',
-    riskScore: 0,
+    overallStatus: assessed.overallStatus,
+    riskLevel: assessed.riskLevel,
+    riskScore: assessed.riskScore,
     confidence: 90,
     findings,
     recommendedActions: [
-      'Payload decoded successfully.',
-      'Review decoded contents above before copying or executing.'
+      'Payload decoded locally without triggering external navigation.',
+      'Confirm the physical source of any QR code before trusting its contents.',
     ],
     analysisLimitations: limitations,
     externalVerificationPerformed: false,
+    externalVerificationStatus: 'Not applicable (non-URL payload)',
     timestamp: new Date().toISOString(),
     rawDetails: {
       rawContent: decodedContent,
-      payloadType: categorized.payloadType
-    }
+      payloadType: categorized.payloadType,
+      scoreBreakdown: assessed.scoreBreakdown,
+    },
   };
 }

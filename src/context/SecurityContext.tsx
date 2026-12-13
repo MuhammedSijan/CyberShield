@@ -1,36 +1,45 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
-import { db, auth } from '../firebase/firebase';
-import { 
-  collection, 
-  doc, 
-  setDoc, 
-  deleteDoc, 
-  getDocs, 
-  onSnapshot, 
-  query, 
-  orderBy, 
-  increment,
-  serverTimestamp
+import { db } from '../firebase/firebase';
+import {
+  collection,
+  doc,
+  setDoc,
+  deleteDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  orderBy,
+  limit,
+  serverTimestamp,
 } from 'firebase/firestore';
-import { saveScanToFirestore } from '../firebase/scanService';
-import type { ScanData } from '../firebase/scanService';
+import { saveScanToFirestore, type ScanRecord } from '../firebase/scanService';
+import type { RiskLevel, SecurityAuditResult, SecurityToolId } from '../services/securityEngine/types';
 
-export interface ScanItem {
-  id: string;
-  type: 'password' | 'url' | 'phishing' | 'qr' | 'quiz' | 'generator' | 'file';
-  target: string;
-  result: string;
-  riskScore: number;
-  riskLevel: 'Safe' | 'Suspicious' | 'Danger';
-  timestamp: string;
+export type { ScanRecord };
+
+interface RiskDistribution {
+  cleanOrLow: number;
+  suspicious: number;
+  highOrMalicious: number;
+  inconclusiveOrFailed: number;
 }
 
 interface SecurityContextType {
-  scans: ScanItem[];
-  addScan: (type: ScanItem['type'], target: string, result: string, riskScore: number, riskLevel: ScanItem['riskLevel']) => void;
-  clearScans: () => void;
-  getSafetyScore: () => number;
+  scans: ScanRecord[];
+  historyLoading: boolean;
+  historyError: string | null;
+  selectedScanForAi: ScanRecord | null;
+  setSelectedScanForAi: (scan: ScanRecord | null) => void;
+  isAiDrawerOpen: boolean;
+  setIsAiDrawerOpen: (open: boolean) => void;
+  openAiWithScan: (scan: ScanRecord | null) => void;
+  saveAuditResult: (audit: SecurityAuditResult, aiSummary?: string) => Promise<ScanRecord>;
+  deleteScan: (scanId: string) => Promise<void>;
+  clearScans: () => Promise<void>;
+  totalScans: number;
+  riskDistribution: RiskDistribution;
+  averageRiskScore: number | null;
 }
 
 const SecurityContext = createContext<SecurityContextType | undefined>(undefined);
@@ -43,254 +52,285 @@ export const useSecurity = () => {
   return context;
 };
 
-const getRecommendationsFor = (type: string, riskLevel: string): string[] => {
-  switch (type) {
-    case 'url':
-      if (riskLevel === 'Safe') return ['The domain displays valid SSL/TLS certificates and has no flagged phishing history.', 'Continue to verify domains before clicking.'];
-      if (riskLevel === 'Suspicious') return ['This URL has subdomains or styling that could indicate typosquatting.', 'Double check the domain address characters.', 'Do not enter passwords on this site.'];
-      return ['Malicious redirects or phishing triggers detected!', 'Close this tab immediately.', 'Run a security scan on your browser/system.'];
-    case 'password':
-      if (riskLevel === 'Safe') return ['High entropy password verified. Keep using unique passwords for all accounts.', 'Store this password in a secure password manager.'];
-      if (riskLevel === 'Suspicious') return ['Moderate complexity. Consider adding symbols or capital letters.', 'Avoid repeating numbers or words.'];
-      return ['Weak password detected! It can be cracked in seconds.', 'Change this password immediately across all services.'];
-    case 'qr':
-      if (riskLevel === 'Safe') return ['The QR link is clean and safe to visit.'];
-      if (riskLevel === 'Suspicious') return ['Verify the landing page domain is official before logging in.'];
-      return ['Decoded QR link contains threat markers! Do not open the URL on your device.'];
-    case 'file':
-      if (riskLevel === 'Safe') return ['No file double extensions or dangerous MIME signatures found.'];
-      if (riskLevel === 'Suspicious') return ['Review file details. An unusual extension prefix could indicate hidden payloads.'];
-      return ['Danger! Dangerous script execution markers or known malware signatures detected.', 'Delete this file immediately from your filesystem.'];
-    case 'phishing':
-      if (riskLevel === 'Safe') return ['No standard text patterns indicating social engineering or urgency details found.'];
-      if (riskLevel === 'Suspicious') return ['Watch out for social engineering headers or generic banking validation templates.'];
-      return ['Critical! Phishing indicators detected (financial threats, urgent links, false panic prompts).', 'Do not reply, click links, or wire details.', 'Report and mark this email/SMS as spam.'];
-    case 'quiz':
-      if (riskLevel === 'Safe') return ['Excellent cybersecurity hygiene awareness! Keep up the good work.'];
-      if (riskLevel === 'Suspicious') return ['Solid awareness score, but some weak areas identified.', 'Review the questions you missed.'];
-      return ['Low security awareness. Read the safety guide to learn about basic online protection rules.'];
+function mapLegacyRiskLevel(raw: string): RiskLevel {
+  switch (raw) {
+    case 'No obvious risk detected':
+    case 'Low risk':
+    case 'Suspicious':
+    case 'High risk':
+    case 'Confirmed malicious':
+    case 'Inconclusive':
+    case 'Analysis failed':
+      return raw;
+    case 'Danger':
+      return 'High risk';
+    case 'Safe':
+      return 'No obvious risk detected';
     default:
-      return ['Standard security sandboxing completed. Keep scanning check items regularly.'];
+      return 'Inconclusive';
   }
-};
+}
 
-export const calculateSecurityScore = (items: ScanItem[]): number => {
-  let score = 100;
-  items.forEach(scan => {
-    const type = scan.type;
-    const risk = scan.riskLevel;
+function mapLegacyToolId(scanType: string): SecurityToolId {
+  switch (scanType.toLowerCase()) {
+    case 'url':
+      return 'url-analyzer';
+    case 'phishing':
+      return 'phishing-detector';
+    case 'qr':
+      return 'qr-scanner';
+    case 'file':
+      return 'file-analyzer';
+    case 'password':
+      return 'password-checker';
+    case 'secret':
+      return 'secret-detector';
+    default:
+      return 'url-analyzer';
+  }
+}
 
-    if (type === 'url') {
-      if (risk === 'Safe') score += 2;
-      else if (risk === 'Danger') score -= 10;
-      else if (risk === 'Suspicious') score -= 5;
-    } else if (type === 'phishing') {
-      if (risk === 'Safe') score += 2;
-      else if (risk === 'Danger') score -= 10;
-      else if (risk === 'Suspicious') score -= 5;
-    } else if (type === 'password') {
-      if (risk === 'Safe') score += 2;
-      else if (risk === 'Danger') score -= 5;
-      else if (risk === 'Suspicious') score -= 2;
-    } else if (type === 'qr') {
-      if (risk === 'Safe') score += 2;
-      else if (risk === 'Danger') score -= 10;
-      else if (risk === 'Suspicious') score -= 5;
-    } else if (type === 'file') {
-      if (risk === 'Safe') score += 2;
-      else if (risk === 'Danger') score -= 10;
-      else if (risk === 'Suspicious') score -= 5;
-    } else if (type === 'quiz') {
-      score += 5;
-    } else if (type === 'generator') {
-      score += 2;
-    }
-  });
-  return Math.min(100, Math.max(0, score));
-};
+function extractIsoTimestamp(data: Record<string, unknown>): string {
+  const ts = data.timestamp as { toDate?: () => Date; seconds?: number } | string | undefined;
+  if (ts && typeof ts === 'object' && typeof ts.toDate === 'function') {
+    return ts.toDate().toISOString();
+  }
+  if (typeof ts === 'string') {
+    return ts;
+  }
+  if (ts && typeof ts === 'object' && typeof ts.seconds === 'number') {
+    return new Date(ts.seconds * 1000).toISOString();
+  }
+  if (typeof data.clientTimestamp === 'string') {
+    return data.clientTimestamp;
+  }
+  return new Date().toISOString();
+}
 
 export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, guestMode } = useAuth();
-  const [scans, setScans] = useState<ScanItem[]>([]);
+  const { firebaseUser, user } = useAuth();
+  const [scans, setScans] = useState<ScanRecord[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [selectedScanForAi, setSelectedScanForAi] = useState<ScanRecord | null>(null);
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
 
-  // Listen to Firestore history collection reactively
+  const openAiWithScan = useCallback((scan: ScanRecord | null) => {
+    setSelectedScanForAi(scan);
+    setIsAiDrawerOpen(true);
+  }, []);
+
   useEffect(() => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
+    if (!firebaseUser) {
+      setScans([]);
+      setSelectedScanForAi(null);
+      setHistoryLoading(false);
+      setHistoryError(null);
+      return;
+    }
+
+    setHistoryLoading(true);
+    setHistoryError(null);
+
+    const historyColRef = collection(db, 'users', firebaseUser.uid, 'history');
+    const q = query(historyColRef, orderBy('timestamp', 'desc'), limit(100));
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const mapped: ScanRecord[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data();
+          const riskLevel = mapLegacyRiskLevel(String(data.riskLevel || 'Inconclusive'));
+          const toolId = (data.toolId as SecurityToolId) || mapLegacyToolId(String(data.scanType || 'url'));
+          const inputType = data.inputType || 'url';
+
+          return {
+            id: String(data.reportId || docSnap.id),
+            toolId,
+            toolName: String(data.toolName || 'Security Scanner'),
+            inputType,
+            inputSummary: String(data.inputSummary || data.inputPreview || ''),
+            overallStatus: data.overallStatus || 'clean',
+            riskLevel,
+            riskScore: Number(data.riskScore ?? 0),
+            confidence: Number(data.confidence ?? 85),
+            findings: Array.isArray(data.findings) ? data.findings : [],
+            recommendedActions: Array.isArray(data.recommendedActions)
+              ? data.recommendedActions
+              : data.recommendation
+              ? [String(data.recommendation)]
+              : [],
+            analysisLimitations: Array.isArray(data.analysisLimitations) ? data.analysisLimitations : [],
+            externalVerificationPerformed: Boolean(data.externalVerificationPerformed),
+            externalVerificationStatus: String(
+              data.externalVerificationStatus || 'Local analysis completed'
+            ),
+            aiSummary: data.aiSummary ? String(data.aiSummary) : undefined,
+            timestamp: extractIsoTimestamp(data),
+          };
+        });
+
+        setScans(mapped);
+        setHistoryLoading(false);
+        setHistoryError(null);
+      },
+      (error) => {
+        console.warn('Firestore history listener error:', error.code || error.message);
+        setHistoryLoading(false);
+        setHistoryError('Unable to load saved scan history from Firestore. Tools still work locally.');
+      }
+    );
+
+    return () => unsubscribe();
+  }, [firebaseUser]);
+
+  const syncStatsSummary = useCallback(
+    async (uid: string, updatedList: ScanRecord[]) => {
+      try {
+        const highRiskCount = updatedList.filter(
+          (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious'
+        ).length;
+        const suspiciousCount = updatedList.filter((s) => s.riskLevel === 'Suspicious').length;
+        const cleanCount = updatedList.filter(
+          (s) => s.riskLevel === 'No obvious risk detected' || s.riskLevel === 'Low risk'
+        ).length;
+
+        const statsDocRef = doc(db, 'users', uid, 'stats', 'securityScore');
+        await setDoc(
+          statsDocRef,
+          {
+            totalScans: updatedList.length,
+            highRiskCount,
+            suspiciousCount,
+            cleanCount,
+            lastScanTime: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch (err) {
+        console.warn('Non-blocking stats update failed:', err);
+      }
+    },
+    []
+  );
+
+  const saveAuditResult = useCallback(
+    async (audit: SecurityAuditResult, aiSummary?: string): Promise<ScanRecord> => {
+      const localRecord: ScanRecord = {
+        id: `local-${Date.now()}`,
+        toolId: audit.toolId,
+        toolName: audit.toolName,
+        inputType: audit.inputType,
+        inputSummary: audit.inputSummary,
+        overallStatus: audit.overallStatus,
+        riskLevel: audit.riskLevel,
+        riskScore: audit.riskScore,
+        confidence: audit.confidence,
+        findings: audit.findings,
+        recommendedActions: audit.recommendedActions,
+        analysisLimitations: audit.analysisLimitations,
+        externalVerificationPerformed: audit.externalVerificationPerformed,
+        externalVerificationStatus:
+          audit.externalVerificationStatus || 'Local deterministic analysis',
+        aiSummary,
+        timestamp: audit.timestamp,
+      };
+
+      const shouldSave = user?.preferences?.saveHistory !== false;
+      if (!firebaseUser || !shouldSave) {
+        setScans((prev) => [localRecord, ...prev]);
+        return localRecord;
+      }
+
+      try {
+        const { reportId } = await saveScanToFirestore(firebaseUser.uid, audit, aiSummary);
+        const persistedRecord = { ...localRecord, id: reportId };
+        await syncStatsSummary(firebaseUser.uid, [persistedRecord, ...scans]);
+        return persistedRecord;
+      } catch (err) {
+        console.warn('Could not persist scan to Firestore; keeping in session state:', err);
+        setScans((prev) => [localRecord, ...prev]);
+        return localRecord;
+      }
+    },
+    [firebaseUser, scans, syncStatsSummary, user?.preferences?.saveHistory]
+  );
+
+  const deleteScan = useCallback(
+    async (scanId: string) => {
+      if (!firebaseUser || scanId.startsWith('local-')) {
+        setScans((prev) => prev.filter((s) => s.id !== scanId));
+        return;
+      }
+      await deleteDoc(doc(db, 'users', firebaseUser.uid, 'history', scanId));
+      const remaining = scans.filter((s) => s.id !== scanId);
+      await syncStatsSummary(firebaseUser.uid, remaining);
+    },
+    [firebaseUser, scans, syncStatsSummary]
+  );
+
+  const clearScans = useCallback(async () => {
+    if (!firebaseUser) {
       setScans([]);
       return;
     }
 
-    const historyColRef = collection(db, 'users', currentUser.uid, 'history');
-    const q = query(historyColRef, orderBy('timestamp', 'desc'));
+    const historyColRef = collection(db, 'users', firebaseUser.uid, 'history');
+    const snapshot = await getDocs(historyColRef);
+    await Promise.all(snapshot.docs.map((docSnap) => deleteDoc(docSnap.ref)));
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const mapped = snapshot.docs.map((docSnap) => {
-        const data = docSnap.data();
-        let type: ScanItem['type'] = 'url';
-        const scanTypeLower = (data.scanType || '').toLowerCase();
-        
-        if (scanTypeLower === 'password') {
-          type = 'password';
-        } else if (scanTypeLower === 'generator') {
-          type = 'generator';
-        } else if (scanTypeLower === 'url') {
-          type = 'url';
-        } else if (scanTypeLower === 'phishing') {
-          type = 'phishing';
-        } else if (scanTypeLower === 'qr') {
-          type = 'qr';
-        } else if (scanTypeLower === 'file') {
-          type = 'file';
-        } else if (scanTypeLower === 'quiz') {
-          type = 'quiz';
-        }
-
-        // Safely extract timestamp string even when it is a Firestore Timestamp object
-        let timestampStr = '';
-        if (data.timestamp) {
-          if (typeof data.timestamp.toDate === 'function') {
-            timestampStr = data.timestamp.toDate().toISOString();
-          } else if (typeof data.timestamp === 'string') {
-            timestampStr = data.timestamp;
-          } else if (data.timestamp.seconds) {
-            timestampStr = new Date(data.timestamp.seconds * 1000).toISOString();
-          } else {
-            timestampStr = new Date().toISOString();
-          }
-        } else {
-          timestampStr = new Date().toISOString();
-        }
-
-        return {
-          id: data.reportId || docSnap.id,
-          type: type,
-          target: data.inputPreview || data.input || '',
-          result: data.summary || data.result || '',
-          riskScore: data.riskScore ?? (data.riskLevel === 'Danger' ? 100 : data.riskLevel === 'Suspicious' ? 50 : 0),
-          riskLevel: (data.riskLevel || 'Safe') as ScanItem['riskLevel'],
-          timestamp: timestampStr
-        };
-      });
-      setScans(mapped);
-    }, (error) => {
-      console.error("Firestore scans listener error:", error);
-    });
-
-    return () => unsubscribe();
-  }, [user?.uid, guestMode]);
-
-  const addScan = async (
-    type: ScanItem['type'],
-    target: string,
-    result: string,
-    riskScore: number,
-    riskLevel: ScanItem['riskLevel']
-  ) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) return;
-
-    try {
-      const uid = currentUser.uid;
-
-      const typeMap: Record<string, string> = {
-        'url': 'URL',
-        'password': 'Password',
-        'qr': 'QR',
-        'file': 'File',
-        'phishing': 'Phishing',
-        'quiz': 'Quiz',
-        'generator': 'Generator'
-      };
-
-      const toolNameMap: Record<string, string> = {
-        'url': 'URL Safety Analyzer',
-        'phishing': 'Phishing Detector',
-        'password': 'Password Health Checker',
-        'qr': 'QR Scanner',
-        'file': 'File Safety Analyzer',
-        'quiz': 'Cyber Hygiene Quiz',
-        'generator': 'Password Generator'
-      };
-
-      const scanType = typeMap[type] || 'URL';
-      const toolName = toolNameMap[type] || 'URL Safety Analyzer';
-
-      // Mask passwords for safety if it's password checking
-      let inputPreview = target;
-      if (type === 'password' && !target.includes('-char password')) {
-        inputPreview = `${target.length}-char password`;
-      }
-
-      const scanData: ScanData = {
-        scanType,
-        toolName,
-        status: 'Completed',
-        riskLevel,
-        summary: result,
-        inputPreview,
-        recommendation: getRecommendationsFor(type, riskLevel).join(' '),
-        riskScore
-      };
-
-      const { reportId } = await saveScanToFirestore(uid, scanData);
-
-      // Recalculate dynamic safety score locally to update stats immediately
-      const newScanItem: ScanItem = {
-        id: reportId,
-        type,
-        target: inputPreview,
-        result,
-        riskScore,
-        riskLevel,
-        timestamp: new Date().toISOString()
-      };
-
-      const updatedScansList = [newScanItem, ...scans.filter(s => !(s.type === type && s.target === inputPreview))];
-      const newScore = calculateSecurityScore(updatedScansList);
-
-      // Update the score immediately in Firestore under users/{uid}/stats/securityScore
-      const statsDocRef = doc(db, 'users', uid, 'stats', 'securityScore');
-      await setDoc(statsDocRef, {
-        securityScore: newScore,
-        totalScans: increment(1),
-        lastScanTime: serverTimestamp()
-      }, { merge: true });
-
-    } catch (err) {
-      console.error("Failed to write scan to Firestore:", err);
-    }
-  };
-
-  const clearScans = async () => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) return;
-
-    try {
-      const uid = currentUser.uid;
-      const historyColRef = collection(db, 'users', uid, 'history');
-      const snapshot = await getDocs(historyColRef);
-      const deletePromises = snapshot.docs.map(docSnap => deleteDoc(docSnap.ref));
-      await Promise.all(deletePromises);
-
-      // Reset statistics inside stats/securityScore
-      const statsDocRef = doc(db, 'users', uid, 'stats', 'securityScore');
-      await setDoc(statsDocRef, {
-        securityScore: 100,
+    await setDoc(
+      doc(db, 'users', firebaseUser.uid, 'stats', 'securityScore'),
+      {
         totalScans: 0,
-        lastScanTime: null
-      }, { merge: true });
-    } catch (err) {
-      console.error("Failed to clear scans from Firestore:", err);
-    }
+        highRiskCount: 0,
+        suspiciousCount: 0,
+        cleanCount: 0,
+        lastScanTime: null,
+      },
+      { merge: true }
+    ).catch(() => undefined);
+
+    setScans([]);
+  }, [firebaseUser]);
+
+  const riskDistribution: RiskDistribution = {
+    cleanOrLow: scans.filter(
+      (s) => s.riskLevel === 'No obvious risk detected' || s.riskLevel === 'Low risk'
+    ).length,
+    suspicious: scans.filter((s) => s.riskLevel === 'Suspicious').length,
+    highOrMalicious: scans.filter(
+      (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious'
+    ).length,
+    inconclusiveOrFailed: scans.filter(
+      (s) => s.riskLevel === 'Inconclusive' || s.riskLevel === 'Analysis failed'
+    ).length,
   };
 
-  const getSafetyScore = () => {
-    return calculateSecurityScore(scans);
-  };
+  const averageRiskScore =
+    scans.length > 0
+      ? Math.round(scans.reduce((acc, s) => acc + s.riskScore, 0) / scans.length)
+      : null;
 
   return (
-    <SecurityContext.Provider value={{ scans, addScan, clearScans, getSafetyScore }}>
+    <SecurityContext.Provider
+      value={{
+        scans,
+        historyLoading,
+        historyError,
+        selectedScanForAi,
+        setSelectedScanForAi,
+        isAiDrawerOpen,
+        setIsAiDrawerOpen,
+        openAiWithScan,
+        saveAuditResult,
+        deleteScan,
+        clearScans,
+        totalScans: scans.length,
+        riskDistribution,
+        averageRiskScore,
+      }}
+    >
       {children}
     </SecurityContext.Provider>
   );

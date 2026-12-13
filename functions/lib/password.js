@@ -4,93 +4,81 @@ exports.explainPasswordProxy = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
 const gemini_1 = require("./utils/gemini");
+const rateLimit_1 = require("./utils/rateLimit");
 exports.explainPasswordProxy = (0, https_1.onCall)({
     region: "us-central1",
-    enforceAppCheck: process.env.FUNCTIONS_EMULATOR === "true" ? false : true,
-    secrets: ["GEMINI_API_KEY"]
+    enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true",
+    secrets: ["GEMINI_API_KEY"],
 }, async (request) => {
-    // 1. Authentication Check
     if (!request.auth) {
-        throw new https_1.HttpsError("unauthenticated", "Authentication is required to run password health audits.");
+        throw new https_1.HttpsError("unauthenticated", "Authentication is required.");
     }
-    // 2. Parameters Sanitization and Validation
+    (0, rateLimit_1.enforceRateLimit)(request.auth.uid, "explainPasswordProxy", 20, 60_000);
+    // Strictly reject if a client ever accidentally attempts to send raw password text
+    if ("password" in (request.data || {}) && request.data.password !== undefined) {
+        throw new https_1.HttpsError("invalid-argument", "Raw passwords must never be transmitted to backend functions.");
+    }
     const length = Number(request.data?.length || 0);
+    if (length <= 0 || length > 500) {
+        throw new https_1.HttpsError("invalid-argument", "Invalid password length metadata.");
+    }
+    const entropyBits = Number(request.data?.entropyBits || 0);
+    const riskScore = Number(request.data?.riskScore || 0);
+    const riskLevel = String(request.data?.riskLevel || "Unknown").slice(0, 40);
     const hasUppercase = Boolean(request.data?.hasUppercase);
     const hasLowercase = Boolean(request.data?.hasLowercase);
     const hasNumbers = Boolean(request.data?.hasNumbers);
     const hasSymbols = Boolean(request.data?.hasSymbols);
-    const score = Number(request.data?.score || 0);
-    const strength = String(request.data?.strength || "Weak");
     const noRepeats = Boolean(request.data?.noRepeats);
     const noCommonWords = Boolean(request.data?.noCommonWords);
-    if (length <= 0 || length > 500) {
-        throw new https_1.HttpsError("invalid-argument", "Invalid password length parameter.");
-    }
-    firebase_functions_1.logger.info(`explainPasswordProxy triggered by user ${request.auth.uid} with length ${length}`);
-    // 3. Call Gemini AI
-    const systemInstruction = `You are CyberShield ShieldAI, an expert identity security and cryptography advisor. 
-Analyze the provided password metadata (never request or parse raw password text) and explain the vulnerability. 
-Detail why short passwords can be brute-forced in seconds and why repeating patterns make passwords weak. 
-Detail the danger of using common words and why password reuse represents a severe identity threat. 
-Advise on using secure passphrases (e.g. four random dictionary words) or secure password managers. 
-Return a structured JSON response matching this schema:
+    firebase_functions_1.logger.info(`explainPasswordProxy triggered by ${request.auth.uid} (metadata only, length=${length})`);
+    const systemInstruction = `You are CyberShield ShieldAI, an identity security advisor.
+Analyze ONLY the non-sensitive password metadata metrics provided (never request the password itself).
+Return valid JSON:
 {
-  "riskLevel": "SAFE" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL",
-  "confidence": number (0 to 100),
-  "summary": "Brief explanation of password posture",
-  "explanation": "Detail of findings showing entropy issues or pattern dangers",
-  "indicators": ["vulnerabilities detected e.g. short length, missing special characters, dictionary words found"],
-  "recommendations": ["actions the user should perform to secure their accounts"],
-  "immediateActions": ["immediate mitigation steps"],
-  "reasoning": "Internal logical analysis steps",
-  "timestamp": "ISO timestamp string"
+  "summary": "Brief assessment of the password metadata profile",
+  "explanation": "Why length, entropy, and pattern checks matter for brute-force resistance",
+  "recommendations": ["practical hardening tips"],
+  "immediateActions": ["urgent action if weak/high risk, else empty array"]
 }`;
-    const prompt = `Password Complexity Profile:
-- Character Length: ${length}
-- Contains Uppercase (A-Z): ${hasUppercase ? "Yes" : "No"}
-- Contains Lowercase (a-z): ${hasLowercase ? "Yes" : "No"}
-- Contains Numbers (0-9): ${hasNumbers ? "Yes" : "No"}
-- Contains Symbols (!@#$): ${hasSymbols ? "Yes" : "No"}
-- Complexity Score: ${score}/100
-- Strength Level: ${strength}
-- No Repeated Patterns: ${noRepeats ? "Yes" : "No"}
-- No Common Words: ${noCommonWords ? "Yes" : "No"}
-
-Please generate a structured risk assessment report based on these parameters. Do NOT request the raw password text.`;
+    const prompt = `Password Metadata Profile (no raw characters):
+- Length: ${length}
+- Estimated Entropy: ${entropyBits} bits
+- Deterministic Risk Level: ${riskLevel} (riskScore ${riskScore}/100)
+- Uppercase: ${hasUppercase}, Lowercase: ${hasLowercase}, Numbers: ${hasNumbers}, Symbols: ${hasSymbols}
+- No Repeated Patterns: ${noRepeats}, No Common Words: ${noCommonWords}`;
+    let aiExplanation;
     try {
-        const aiResponse = await (0, gemini_1.callGeminiAI)(prompt, systemInstruction);
-        return JSON.parse(aiResponse);
-    }
-    catch (err) {
-        firebase_functions_1.logger.error("AI Password checker explanation failed. Returning local fallback.", err);
-        const fallbackLevel = score >= 80 ? "SAFE" : score >= 50 ? "MEDIUM" : "CRITICAL";
-        const fallbackIndicators = [];
-        if (length < 12)
-            fallbackIndicators.push("Short length (under 12 characters)");
-        if (!hasUppercase || !hasLowercase)
-            fallbackIndicators.push("Lack of mixed casing");
-        if (!hasNumbers)
-            fallbackIndicators.push("No numeric digits included");
-        if (!hasSymbols)
-            fallbackIndicators.push("No special characters or symbols included");
-        if (!noRepeats)
-            fallbackIndicators.push("Contains repeating character groups");
-        if (!noCommonWords)
-            fallbackIndicators.push("Contains common dictionary patterns");
-        return {
-            riskLevel: fallbackLevel,
-            confidence: 90,
-            summary: fallbackLevel === "SAFE" ? "Passphrase shows solid entropy characteristics." : "Vulnerabilities detected in password complexity profile.",
-            explanation: `Password strength is rated ${strength}. It satisfies ${[length >= 12, hasUppercase, hasLowercase, hasNumbers, hasSymbols, noRepeats, noCommonWords].filter(Boolean).length} out of 7 complexity parameters. AI generator was temporarily offline.`,
-            indicators: fallbackIndicators,
-            recommendations: [
-                "Use a secure password manager to generate and store high-entropy strings.",
-                "Ensure unique passwords are configured for all individual accounts."
-            ],
-            immediateActions: fallbackLevel === "CRITICAL" ? ["Change this password immediately across all services where it is configured."] : [],
-            reasoning: "Generated server-side fallback due to AI model query exception.",
-            timestamp: new Date().toISOString()
+        const raw = await (0, gemini_1.callGeminiAI)(prompt, systemInstruction, true);
+        const parsed = (0, gemini_1.parseGeminiJson)(raw);
+        aiExplanation = {
+            available: true,
+            summary: String(parsed.summary || "Password complexity profile evaluated."),
+            explanation: String(parsed.explanation || "Longer random passphrases increase offline brute-force resistance."),
+            recommendations: Array.isArray(parsed.recommendations)
+                ? parsed.recommendations.slice(0, 4).map(String)
+                : ["Use a unique 16+ character passphrase stored in a password manager."],
+            immediateActions: Array.isArray(parsed.immediateActions)
+                ? parsed.immediateActions.slice(0, 3).map(String)
+                : [],
+            source: "gemini",
+            timestamp: new Date().toISOString(),
         };
     }
+    catch (err) {
+        firebase_functions_1.logger.warn("Gemini unavailable in explainPasswordProxy; returning fallback.", err);
+        aiExplanation = {
+            available: false,
+            summary: `Password metadata evaluated locally (${riskLevel}).`,
+            explanation: `Evaluated ${length} characters (~${entropyBits} bits entropy) strictly in browser memory.`,
+            recommendations: [
+                "Use unique passwords for every service and enable two-factor authentication.",
+            ],
+            immediateActions: riskScore >= 70 ? ["Rotate this password where currently used."] : [],
+            source: "fallback",
+            timestamp: new Date().toISOString(),
+        };
+    }
+    return { aiExplanation };
 });
 //# sourceMappingURL=password.js.map

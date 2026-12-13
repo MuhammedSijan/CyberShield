@@ -1,7 +1,7 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Shield } from 'lucide-react';
+import { CyberShieldLogo } from './CyberShieldLogo';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -9,22 +9,28 @@ interface AuthGuardProps {
 
 export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0B1020] flex flex-col items-center justify-center text-center space-y-3">
-        <div className="p-3 bg-primary/10 rounded-xl border border-primary/20">
-          <Shield className="h-8 w-8 text-primary animate-pulse" />
+      <div className="min-h-screen bg-cs-bg flex flex-col items-center justify-center text-center space-y-4">
+        <div className="p-4 bg-cs-surface rounded-2xl border border-cs-border shadow-cs-sm animate-pulse">
+          <CyberShieldLogo size="lg" />
         </div>
-        <p className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-          Verifying Session...
-        </p>
+        <div className="space-y-1">
+          <p className="text-xs font-bold tracking-widest text-cs-ink uppercase">
+            Verifying Session
+          </p>
+          <p className="text-[11px] text-cs-inkMuted">
+            Checking Firebase authentication state...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/auth" replace />;
+    return <Navigate to="/auth" state={{ from: location }} replace />;
   }
 
   return <>{children}</>;

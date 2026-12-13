@@ -3,49 +3,95 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.checkUrlSecurityVT = checkUrlSecurityVT;
 exports.checkFileHashVT = checkFileHashVT;
 const firebase_functions_1 = require("firebase-functions");
-/**
- * Checks a URL against VirusTotal v3 API.
- * Uses process.env.VIRUSTOTAL_API_KEY.
- */
+const VT_TIMEOUT_MS = 10_000;
+async function fetchWithTimeout(url, init, timeoutMs = VT_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...init, signal: controller.signal });
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
 async function checkUrlSecurityVT(url) {
     const apiKey = process.env.VIRUSTOTAL_API_KEY;
     if (!apiKey) {
         firebase_functions_1.logger.warn("VIRUSTOTAL_API_KEY is not configured on the server.");
-        return { success: false, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: "VirusTotal API key not configured" };
+        return {
+            success: false,
+            status: "unavailable",
+            summary: "VirusTotal API key not configured on server.",
+            maliciousCount: 0,
+            suspiciousCount: 0,
+            harmlessCount: 0,
+            undetectedCount: 0,
+            totalEngines: 0,
+            error: "VirusTotal API key not configured",
+        };
     }
     try {
-        // VirusTotal v3 requires URL identifiers to be base64 encoded (without padding)
         const base64Url = Buffer.from(url)
             .toString("base64")
-            .replace(/=/g, "");
-        const response = await fetch(`https://www.virustotal.com/api/v3/urls/${base64Url}`, {
+            .replace(/\+/g, "-")
+            .replace(/\//g, "_")
+            .replace(/=+$/, "");
+        const response = await fetchWithTimeout(`https://www.virustotal.com/api/v3/urls/${base64Url}`, {
             method: "GET",
             headers: {
                 "x-apikey": apiKey,
-                "Accept": "application/json"
-            }
+                Accept: "application/json",
+            },
         });
         if (response.status === 404) {
-            // URL has not been analyzed before
-            firebase_functions_1.logger.info(`URL not found in VirusTotal database: ${url}. Attempting to submit for scanning.`);
-            // Submit URL for scan
-            const submitResponse = await fetch("https://www.virustotal.com/api/v3/urls", {
+            firebase_functions_1.logger.info(`URL not found in VirusTotal database: ${url}. Submitting for scan.`);
+            const submitResponse = await fetchWithTimeout("https://www.virustotal.com/api/v3/urls", {
                 method: "POST",
                 headers: {
                     "x-apikey": apiKey,
-                    "Content-Type": "application/x-www-form-urlencoded"
+                    "Content-Type": "application/x-www-form-urlencoded",
                 },
-                body: new URLSearchParams({ url }).toString()
+                body: new URLSearchParams({ url }).toString(),
             });
             if (!submitResponse.ok) {
-                return { success: false, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: "Not analyzed and scan submission failed" };
+                return {
+                    success: false,
+                    status: "not-found",
+                    summary: "URL not in VirusTotal database and scan submission failed.",
+                    maliciousCount: 0,
+                    suspiciousCount: 0,
+                    harmlessCount: 0,
+                    undetectedCount: 0,
+                    totalEngines: 0,
+                    error: "Not found in VirusTotal",
+                };
             }
-            return { success: true, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: "New URL submitted for VirusTotal background scanning" };
+            return {
+                success: false,
+                status: "not-found",
+                summary: "No prior VirusTotal report; submitted for background analysis.",
+                maliciousCount: 0,
+                suspiciousCount: 0,
+                harmlessCount: 0,
+                undetectedCount: 0,
+                totalEngines: 0,
+                error: "New URL submitted for VirusTotal background scanning",
+            };
         }
         if (!response.ok) {
             const errText = await response.text();
-            firebase_functions_1.logger.error(`VirusTotal URL lookup failed: Code ${response.status}. Details: ${errText}`);
-            return { success: false, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: `VirusTotal error ${response.status}` };
+            firebase_functions_1.logger.error(`VirusTotal URL lookup failed: ${response.status} ${errText}`);
+            return {
+                success: false,
+                status: "error",
+                summary: `VirusTotal lookup returned HTTP ${response.status}.`,
+                maliciousCount: 0,
+                suspiciousCount: 0,
+                harmlessCount: 0,
+                undetectedCount: 0,
+                totalEngines: 0,
+                error: `VirusTotal HTTP ${response.status}`,
+            };
         }
         const json = await response.json();
         const stats = json?.data?.attributes?.last_analysis_stats;
@@ -56,41 +102,82 @@ async function checkUrlSecurityVT(url) {
         const total = malicious + suspicious + harmless + undetected;
         return {
             success: true,
+            status: "completed",
+            summary: `VirusTotal checked ${total} engines: ${malicious} malicious, ${suspicious} suspicious.`,
             maliciousCount: malicious,
             suspiciousCount: suspicious,
             harmlessCount: harmless,
+            undetectedCount: undetected,
             totalEngines: total,
             scanDate: json?.data?.attributes?.last_analysis_date
                 ? new Date(json.data.attributes.last_analysis_date * 1000).toISOString()
-                : undefined
+                : undefined,
         };
     }
     catch (error) {
+        const isTimeout = error instanceof Error && error.name === "AbortError";
         firebase_functions_1.logger.error("Error calling VirusTotal URL API:", error);
-        return { success: false, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: error?.message || "Internal network error" };
+        return {
+            success: false,
+            status: isTimeout ? "timeout" : "error",
+            summary: isTimeout ? "VirusTotal lookup timed out." : "VirusTotal lookup failed due to network error.",
+            maliciousCount: 0,
+            suspiciousCount: 0,
+            harmlessCount: 0,
+            undetectedCount: 0,
+            totalEngines: 0,
+            error: isTimeout ? "Request timed out" : (error instanceof Error ? error.message : "Network error"),
+        };
     }
 }
-/**
- * Checks a file's SHA-256 hash against VirusTotal v3 API.
- */
 async function checkFileHashVT(hash) {
     const apiKey = process.env.VIRUSTOTAL_API_KEY;
     if (!apiKey) {
-        return { success: false, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: "VirusTotal API key not configured" };
+        return {
+            success: false,
+            status: "unavailable",
+            summary: "VirusTotal API key not configured on server.",
+            maliciousCount: 0,
+            suspiciousCount: 0,
+            harmlessCount: 0,
+            undetectedCount: 0,
+            totalEngines: 0,
+            error: "VirusTotal API key not configured",
+        };
     }
     try {
-        const response = await fetch(`https://www.virustotal.com/api/v3/files/${hash}`, {
+        const response = await fetchWithTimeout(`https://www.virustotal.com/api/v3/files/${hash}`, {
             method: "GET",
             headers: {
                 "x-apikey": apiKey,
-                "Accept": "application/json"
-            }
+                Accept: "application/json",
+            },
         });
         if (response.status === 404) {
-            return { success: true, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: "File hash unknown to VirusTotal" };
+            return {
+                success: false,
+                status: "not-found",
+                summary: "File SHA-256 hash has no prior record in VirusTotal.",
+                maliciousCount: 0,
+                suspiciousCount: 0,
+                harmlessCount: 0,
+                undetectedCount: 0,
+                totalEngines: 0,
+                error: "File hash unknown to VirusTotal",
+            };
         }
         if (!response.ok) {
-            return { success: false, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: `VirusTotal error ${response.status}` };
+            return {
+                success: false,
+                status: "error",
+                summary: `VirusTotal hash lookup returned HTTP ${response.status}.`,
+                maliciousCount: 0,
+                suspiciousCount: 0,
+                harmlessCount: 0,
+                undetectedCount: 0,
+                totalEngines: 0,
+                error: `VirusTotal HTTP ${response.status}`,
+            };
         }
         const json = await response.json();
         const stats = json?.data?.attributes?.last_analysis_stats;
@@ -101,18 +188,32 @@ async function checkFileHashVT(hash) {
         const total = malicious + suspicious + harmless + undetected;
         return {
             success: true,
+            status: "completed",
+            summary: `VirusTotal checked ${total} engines: ${malicious} malicious, ${suspicious} suspicious.`,
             maliciousCount: malicious,
             suspiciousCount: suspicious,
             harmlessCount: harmless,
+            undetectedCount: undetected,
             totalEngines: total,
             scanDate: json?.data?.attributes?.last_analysis_date
                 ? new Date(json.data.attributes.last_analysis_date * 1000).toISOString()
-                : undefined
+                : undefined,
         };
     }
     catch (error) {
+        const isTimeout = error instanceof Error && error.name === "AbortError";
         firebase_functions_1.logger.error("Error calling VirusTotal File API:", error);
-        return { success: false, maliciousCount: 0, suspiciousCount: 0, harmlessCount: 0, totalEngines: 0, error: error?.message || "Internal network error" };
+        return {
+            success: false,
+            status: isTimeout ? "timeout" : "error",
+            summary: isTimeout ? "VirusTotal hash lookup timed out." : "VirusTotal hash lookup failed.",
+            maliciousCount: 0,
+            suspiciousCount: 0,
+            harmlessCount: 0,
+            undetectedCount: 0,
+            totalEngines: 0,
+            error: isTimeout ? "Request timed out" : (error instanceof Error ? error.message : "Network error"),
+        };
     }
 }
 //# sourceMappingURL=vt.js.map

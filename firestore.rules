@@ -1,0 +1,119 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidProfileCreate(data) {
+      return data.keys().hasOnly([
+        'firstName', 'lastName', 'email', 'photoURL', 'provider', 'createdAt', 'lastLogin'
+      ])
+      && data.firstName is string && data.firstName.size() > 0 && data.firstName.size() <= 80
+      && (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 80))
+      && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+      && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+      && data.provider is string && data.provider.size() <= 40
+      && data.createdAt is string
+      && data.lastLogin is string;
+    }
+
+    function isValidProfileUpdate(data) {
+      return data.keys().hasOnly([
+        'firstName', 'lastName', 'email', 'photoURL', 'provider', 'createdAt', 'lastLogin'
+      ])
+      && data.firstName is string && data.firstName.size() > 0 && data.firstName.size() <= 80
+      && (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 80))
+      && data.createdAt == resource.data.createdAt
+      && data.provider == resource.data.provider;
+    }
+
+    function isValidPreferences(data) {
+      return data.keys().hasOnly([
+        'theme', 'reducedMotion', 'rememberLogin', 'saveHistory'
+      ])
+      && (!('theme' in data) || data.theme in ['light', 'dark', 'system'])
+      && (!('reducedMotion' in data) || data.reducedMotion is bool)
+      && (!('rememberLogin' in data) || data.rememberLogin is bool)
+      && (!('saveHistory' in data) || data.saveHistory is bool);
+    }
+
+    function isValidStats(data) {
+      return data.keys().hasOnly([
+        'totalScans', 'highRiskCount', 'suspiciousCount', 'cleanCount', 'lastScanTime'
+      ])
+      && data.totalScans is int && data.totalScans >= 0
+      && data.highRiskCount is int && data.highRiskCount >= 0
+      && data.suspiciousCount is int && data.suspiciousCount >= 0
+      && data.cleanCount is int && data.cleanCount >= 0;
+    }
+
+    function isValidHistoryRecord(uid, data) {
+      return data.keys().hasOnly([
+        'reportId', 'uid', 'toolId', 'toolName', 'inputType', 'inputSummary',
+        'overallStatus', 'riskLevel', 'riskScore', 'confidence', 'findings',
+        'recommendedActions', 'analysisLimitations', 'externalVerificationPerformed',
+        'externalVerificationStatus', 'aiSummary', 'timestamp', 'clientTimestamp'
+      ])
+      && data.uid == uid
+      && data.reportId is string && data.reportId.size() <= 128
+      && data.toolId in [
+        'url-analyzer', 'phishing-detector', 'qr-scanner',
+        'file-analyzer', 'password-checker', 'secret-detector'
+      ]
+      && data.toolName is string && data.toolName.size() <= 80
+      && data.inputSummary is string && data.inputSummary.size() <= 300
+      && data.riskLevel in [
+        'No obvious risk detected', 'Low risk', 'Suspicious',
+        'High risk', 'Confirmed malicious', 'Inconclusive', 'Analysis failed'
+      ]
+      && data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100
+      && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
+      && data.findings is list && data.findings.size() <= 20
+      && data.recommendedActions is list && data.recommendedActions.size() <= 10
+      && data.analysisLimitations is list && data.analysisLimitations.size() <= 10
+      && data.externalVerificationPerformed is bool;
+    }
+
+    match /users/{uid} {
+      allow read, write: if false;
+
+      match /profile/details {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidProfileCreate(request.resource.data);
+        allow update: if isOwner(uid) && isValidProfileUpdate(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /settings/preferences {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidPreferences(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /stats/securityScore {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidStats(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /history/{scanId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidHistoryRecord(uid, request.resource.data);
+        allow update: if false;
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Deny all other paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

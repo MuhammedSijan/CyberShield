@@ -8,43 +8,37 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: {
-          DEFAULT: '#4F8CFF',
-          dark: '#2563EB',
-          light: '#76B4FF',
-          hover: '#3B7AFA',
+        cs: {
+          bg: 'var(--cs-bg)',
+          surface: 'var(--cs-surface)',
+          surfaceAlt: 'var(--cs-surface-alt)',
+          lavender: 'var(--cs-lavender)',
+          border: 'var(--cs-border)',
+          ink: 'var(--cs-ink)',
+          inkMuted: 'var(--cs-ink-muted)',
+          cobalt: 'var(--cs-cobalt)',
+          cobaltHover: 'var(--cs-cobalt-hover)',
+          teal: 'var(--cs-teal)',
+          coral: 'var(--cs-coral)',
         },
-        cyber: {
-          // Dark Theme (Security Operations Refined Palette)
-          bg: '#0B1020',
-          surface: '#111A2E',
-          surfaceSecondary: '#172238',
-          border: '#27354D',
-          text: '#F5F7FC',
-          textSecondary: '#A7B3C8',
-
-          // Light Theme
-          bgLight: '#F8FAFC',
-          surfaceLight: '#FFFFFF',
-          surfaceSecondaryLight: '#F1F5F9',
-          borderLight: '#E2E8F0',
-          textLight: '#0F172A',
-          textSecondaryLight: '#475569',
-
-          // Status Tokens
-          success: '#34D399',
-          warning: '#FBBF24',
-          danger: '#F87171',
-        }
+        primary: {
+          DEFAULT: '#356AE6',
+          dark: '#2754C5',
+          light: '#5A87F2',
+          hover: '#2B5DD4',
+        },
       },
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono: ['JetBrains Mono', 'Fira Code', 'Courier New', 'monospace'],
+        display: ['"Plus Jakarta Sans"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'Fira Code', 'monospace'],
       },
-      animation: {
-        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-      }
+      boxShadow: {
+        'cs-sm': '0 1px 2px rgba(32, 39, 53, 0.05), 0 4px 12px rgba(32, 39, 53, 0.03)',
+        'cs-md': '0 6px 24px -4px rgba(32, 39, 53, 0.08), 0 2px 6px rgba(32, 39, 53, 0.04)',
+        'cs-tactile': '0 2px 0 rgba(32, 39, 53, 0.06)',
+      },
     },
   },
   plugins: [],
-}
+};

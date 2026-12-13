@@ -1,10 +1,28 @@
 import { logger } from "firebase-functions";
 
+export interface AiExplanationPayload {
+  available: boolean;
+  summary: string;
+  explanation: string;
+  recommendations: string[];
+  immediateActions: string[];
+  source: "gemini" | "fallback";
+  timestamp: string;
+}
+
 /**
- * Sends a prompt to the Google Gemini API (gemini-2.5-flash) and returns the text response.
- * Uses process.env.GEMINI_API_KEY.
- * Forces JSON output if requested.
+ * Safely parses JSON returned by Gemini, stripping accidental markdown fences if present.
  */
+export function parseGeminiJson<T>(rawText: string): T {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  return JSON.parse(cleaned) as T;
+}
+
 export async function callGeminiAI(
   prompt: string,
   systemInstruction?: string,
@@ -18,92 +36,76 @@ export async function callGeminiAI(
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
-  const requestBody: any = {
+  const requestBody: Record<string, unknown> = {
     contents: [
       {
-        parts: [
-          {
-            text: prompt
-          }
-        ]
-      }
+        parts: [{ text: prompt }],
+      },
     ],
     generationConfig: {
       temperature: 0.2,
-      maxOutputTokens: 2048
-    }
+      maxOutputTokens: 2048,
+      ...(forceJson ? { responseMimeType: "application/json" } : {}),
+    },
   };
 
   if (systemInstruction) {
     requestBody.systemInstruction = {
-      parts: [
-        {
-          text: systemInstruction
-        }
-      ]
+      parts: [{ text: systemInstruction }],
     };
   }
 
-  if (forceJson) {
-    requestBody.generationConfig.responseMimeType = "application/json";
-  }
-
-  let retries = 2;
-  let delay = 1000;
+  let retries = 1;
+  let delay = 800;
 
   while (retries >= 0) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+      const timeoutId = setTimeout(() => controller.abort(), 14_000);
 
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),
-        signal: controller.signal
+        signal: controller.signal,
       });
 
       clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errText = await response.text();
-        logger.error(`Gemini API returned error code ${response.status}: ${errText}`);
-        
-        if (response.status === 429 || response.status >= 500) {
-          if (retries > 0) {
-            retries--;
-            logger.info(`Retrying Gemini request. Retries left: ${retries}. Backoff delay: ${delay}ms`);
-            await new Promise((resolve) => setTimeout(resolve, delay));
-            delay *= 2;
-            continue;
-          }
+        logger.error(`Gemini API returned error ${response.status}: ${errText}`);
+
+        if ((response.status === 429 || response.status >= 500) && retries > 0) {
+          retries--;
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          delay *= 2;
+          continue;
         }
         throw new Error(`Gemini API returned status ${response.status}`);
       }
 
-      const json = await response.json();
+      const json = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
       const textResponse = json?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!textResponse) {
         throw new Error("Empty content parts in Gemini response");
       }
 
       return textResponse;
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        logger.error("Gemini API call timed out after 15 seconds.");
-        throw new Error("AI intelligence request timed out. Please try again.");
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
+        logger.error("Gemini API call timed out.");
+        throw new Error("AI intelligence request timed out.");
       }
-      
+
       if (retries > 0) {
         retries--;
-        logger.warn(`Gemini call error: ${err.message || err}. Retrying in ${delay}ms...`);
         await new Promise((resolve) => setTimeout(resolve, delay));
         delay *= 2;
         continue;
       }
-      logger.error("All Gemini retries exhausted. Failed to resolve query:", err);
       throw err;
     }
   }

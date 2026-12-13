@@ -1,442 +1,609 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Shield, Mail, Phone, Lock, Eye, EyeOff, CheckCircle2, ChevronRight
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  ArrowRight,
+  AlertCircle,
+  Loader2,
+  ArrowLeft,
 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useAuth } from '../context/AuthContext';
+import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
+import { analyzePasswordHealth } from '../services/securityEngine/passwordAnalyzer';
+import { HubIllustration } from '../components/illustrations/CyberIllustrations';
+
+interface FieldErrors {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+  acceptTerms?: string;
+  general?: string;
+}
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const Auth: React.FC = () => {
-  const [isLogin, setIsLogin] = useState(true);
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialMode = searchParams.get('mode') === 'signup' ? 'signup' : 'login';
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
 
-  // Forms state
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [gender, setGender] = useState('Prefer not to say');
-  const [age, setAge] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
 
   const { showToast } = useToast();
-  const { login, signup, googleLogin, continueAsGuest, sendPasswordReset, isAuthenticated, loading } = useAuth();
+  const {
+    login,
+    signup,
+    googleLogin,
+    continueAsGuest,
+    sendPasswordReset,
+    isAuthenticated,
+    loading,
+    authActionLoading,
+  } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  React.useEffect(() => {
-    if (!loading && isAuthenticated) {
-      navigate('/home');
+  const fromPath = useMemo(() => {
+    const state = location.state as { from?: { pathname?: string; search?: string } } | null;
+    const candidate = state?.from?.pathname;
+    if (!candidate || candidate === '/' || candidate === '/auth') {
+      return '/hub';
     }
-  }, [isAuthenticated, loading, navigate]);
+    return `${candidate}${state?.from?.search || ''}`;
+  }, [location.state]);
+
+  useEffect(() => {
+    const paramMode = searchParams.get('mode');
+    if (paramMode === 'signup') setMode('signup');
+    else if (paramMode === 'login') setMode('login');
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!loading && isAuthenticated) {
+      navigate(fromPath, { replace: true });
+    }
+  }, [isAuthenticated, loading, navigate, fromPath]);
+
+  const passwordStrength = useMemo(() => {
+    if (!password || mode !== 'signup') return null;
+    const audit = analyzePasswordHealth(password);
+    const strengthScore = Math.max(0, 100 - audit.riskScore);
+    let label = 'Weak';
+    let barColor = 'bg-cs-coral';
+    let textColor = 'text-cs-coral';
+    if (strengthScore >= 75) {
+      label = 'Strong';
+      barColor = 'bg-cs-teal';
+      textColor = 'text-cs-teal';
+    } else if (strengthScore >= 50) {
+      label = 'Moderate';
+      barColor = 'bg-amber-500';
+      textColor = 'text-amber-600 dark:text-amber-400';
+    }
+    return { strengthScore, label, barColor, textColor };
+  }, [password, mode]);
+
+  const switchMode = (nextMode: 'login' | 'signup') => {
+    setMode(nextMode);
+    setErrors({});
+    setResetSentTo(null);
+    setSearchParams(nextMode === 'signup' ? { mode: 'signup' } : {});
+  };
+
+  const validateLogin = (): boolean => {
+    const next: FieldErrors = {};
+    if (!EMAIL_REGEX.test(email.trim())) {
+      next.email = 'Enter a valid email address.';
+    }
+    if (!password) {
+      next.password = 'Enter your password.';
+    }
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const validateSignup = (): boolean => {
+    const next: FieldErrors = {};
+    if (!firstName.trim()) {
+      next.firstName = 'First name is required.';
+    }
+    if (!lastName.trim()) {
+      next.lastName = 'Last name is required.';
+    }
+    if (!EMAIL_REGEX.test(email.trim())) {
+      next.email = 'Enter a valid email address.';
+    }
+    if (password.length < 8) {
+      next.password = 'Password must be at least 8 characters long.';
+    }
+    if (confirmPassword !== password) {
+      next.confirmPassword = 'Passwords do not match.';
+    }
+    if (!acceptTerms) {
+      next.acceptTerms = 'Please acknowledge the terms and privacy notice to continue.';
+    }
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) {
-      showToast('Validation Error', 'Please fill in all email and password fields.', 'warning');
-      return;
-    }
+    if (!validateLogin()) return;
 
     try {
-      await login(email, password, rememberMe);
-      showToast('Logged In Successfully', `Welcome back to CyberShield!`, 'success');
-      navigate('/home');
-    } catch (err: any) {
-      showToast('Authentication Failed', err.message || 'Invalid email or password combination.', 'danger');
+      await login(email.trim(), password, rememberMe);
+      showToast('Signed In', 'Welcome back to CyberShield.', 'success');
+      navigate(fromPath, { replace: true });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to sign in.';
+      setErrors({ general: msg });
     }
   };
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim() || !confirmPassword.trim()) {
-      showToast('Validation Error', 'Please fill in all required fields marked with *.', 'warning');
-      return;
-    }
-    if (password !== confirmPassword) {
-      showToast('Validation Error', 'Passwords do not match.', 'warning');
-      return;
-    }
-    if (!acceptTerms) {
-      showToast('Validation Error', 'You must accept the Terms and Privacy Policy.', 'warning');
-      return;
-    }
-
-    const parsedAge = parseInt(age);
-    if (isNaN(parsedAge) || parsedAge < 13) {
-      showToast('Validation Error', 'You must be at least 13 years old to register.', 'warning');
-      return;
-    }
+    if (!validateSignup()) return;
 
     try {
       await signup({
-        firstName,
-        lastName,
-        email,
-        phone,
-        gender,
-        age: parsedAge,
-        password: password
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        password,
       });
-      showToast('Account Created', `Welcome to CyberShield, ${firstName}!`, 'success');
-      navigate('/home');
-    } catch (err: any) {
-      showToast('Sign Up Failed', err.message || 'Could not register account. Please try again.', 'danger');
+      showToast('Account Created', `Welcome to CyberShield, ${firstName.trim()}.`, 'success');
+      navigate(fromPath, { replace: true });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Registration failed.';
+      setErrors({ general: msg });
     }
   };
 
   const handleGoogleAuth = async () => {
+    setErrors({});
     try {
       await googleLogin();
-      showToast('Google Sign-In Success', 'Authenticated successfully with Google.', 'success');
-      navigate('/home');
-    } catch (err: any) {
-      showToast('Sign-In Failed', err.message || 'Google login authentication aborted.', 'danger');
+      showToast('Signed In with Google', 'Your account is authenticated.', 'success');
+      navigate(fromPath, { replace: true });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      setErrors({ general: msg });
     }
   };
 
   const handleGuestMode = async () => {
+    setErrors({});
     try {
       await continueAsGuest();
-      showToast('Guest Session Activated', 'Operating locally. Session audits will not persist online.', 'info');
-      navigate('/home');
-    } catch (err: any) {
-      showToast('Guest Session Failed', err.message || 'Could not start guest session.', 'danger');
+      showToast('Guest Session Started', 'Temporary anonymous session active.', 'info');
+      navigate('/hub', { replace: true });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Guest session unavailable.';
+      setErrors({ general: msg });
     }
   };
 
   const handleForgotPassword = async () => {
-    if (!email.trim()) {
-      showToast('Validation Error', 'Please enter your email address in the email field first.', 'warning');
+    if (!EMAIL_REGEX.test(email.trim())) {
+      setErrors({ email: 'Enter your account email above to receive a password reset link.' });
       return;
     }
+    setErrors({});
+    setIsResetting(true);
     try {
-      await sendPasswordReset(email);
-      showToast('Recovery Email Sent', `Password reset instructions have been dispatched to ${email}.`, 'success');
-    } catch (err: any) {
-      showToast('Recovery Failed', err.message || 'Could not send recovery email.', 'danger');
+      await sendPasswordReset(email.trim());
+      setResetSentTo(email.trim());
+      showToast('Reset Email Sent', `Password reset link sent to ${email.trim()}.`, 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Could not send reset email.';
+      setErrors({ general: msg });
+    } finally {
+      setIsResetting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 grid grid-cols-1 lg:grid-cols-2 bg-slate-50 dark:bg-[#0b0f19] z-40 overflow-y-auto">
-      {/* LEFT SIDE: Editorial Brand Pitch (Desktop Only) */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-slate-900 text-white border-r border-slate-800 relative overflow-hidden">
-        <div className="flex items-center gap-2.5 relative z-10">
-          <div className="p-2 bg-primary/20 rounded-xl border border-primary/30 text-primary">
-            <Shield className="h-6 w-6" />
-          </div>
-          <span className="font-bold text-xl tracking-tight text-white">
-            Cyber<span className="text-primary font-extrabold">Shield</span>
-          </span>
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-cs-bg text-cs-ink">
+      {/* LEFT ILLUSTRATED PANEL */}
+      <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-12 bg-cs-lavender border-r border-cs-border cs-paper-dots">
+        <div className="flex items-center justify-between">
+          <Link to="/" className="flex items-center">
+            <CyberShieldLogo size="md" showText />
+          </Link>
+          <Link
+            to="/"
+            className="text-xs font-semibold text-cs-inkMuted hover:text-cs-ink flex items-center gap-1 transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Public Site
+          </Link>
         </div>
 
-        <div className="space-y-6 relative z-10 max-w-lg">
-          <span className="px-3 py-1 rounded-full border border-blue-800 bg-blue-950/60 text-blue-300 text-xs font-semibold uppercase tracking-wider">
-            Zero-Trust Sandbox
-          </span>
-          <h2 className="text-4xl font-extrabold text-white tracking-tight leading-tight">
-            Comprehensive client-side <br />
-            cyber threat diagnostics.
+        <div className="space-y-6 max-w-md text-left">
+          <div className="p-4 rounded-2xl bg-cs-surface border border-cs-border w-fit shadow-cs-sm">
+            <HubIllustration className="w-14 h-14" />
+          </div>
+
+          <h2 className="font-display text-3xl font-extrabold tracking-tight leading-tight text-cs-ink">
+            Step into your practical security workspace.
           </h2>
-          <p className="text-slate-400 text-sm leading-relaxed">
-            CyberShield runs cryptographic assessments, evaluates malicious redirects, checks credential entropy, and detects phishing indicators entirely inside your browser. Your data never leaves your workstation.
+          <p className="text-sm text-cs-inkMuted leading-relaxed">
+            Inspect links, phishing messages, QR codes, files, passwords, and API secrets with clear evidence and ShieldAI explanations.
           </p>
 
-          <div className="space-y-3 pt-2">
+          <div className="space-y-2.5 pt-1 text-xs font-medium text-cs-ink">
             {[
-              "100% Client-side sandbox compute",
-              "Local SHA-256 checksum validation",
-              "Instant printable compliance PDF reports"
-            ].map((benefit, idx) => (
-              <div key={idx} className="flex items-center gap-2.5 text-xs font-medium text-slate-300">
-                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span>{benefit}</span>
+              'Raw passwords and detected secrets stay strictly local',
+              'Weighted risk engine backed by traceable evidence',
+              'Redacted Firestore scan history & PDF reports',
+            ].map((item) => (
+              <div key={item} className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 text-cs-teal shrink-0" />
+                <span>{item}</span>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="text-xs text-slate-500 font-medium relative z-10">
-          © 2026 CyberShield. Local browser security utility.
-        </div>
+        <p className="text-xs font-medium text-cs-inkMuted">
+          Firebase Authentication • Isolated Per-User History
+        </p>
       </div>
 
-      {/* RIGHT SIDE: Authentication Forms */}
-      <div className="flex flex-col justify-center items-center p-6 sm:p-12 relative overflow-y-auto min-h-screen">
-        <div className="w-full max-w-md space-y-6 relative z-10">
-          {/* Logo header (Mobile Only) */}
-          <div className="flex lg:hidden flex-col items-center text-center space-y-2 mb-2">
-            <div className="p-2.5 bg-primary/10 rounded-2xl border border-primary/20 text-primary">
-              <Shield className="h-7 w-7" />
-            </div>
-            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              Cyber<span className="text-primary">Shield</span>
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Inspect threats before you click.</p>
+      {/* RIGHT AUTHENTICATION FORM */}
+      <div className="lg:col-span-7 flex flex-col justify-center items-center p-5 sm:p-10">
+        <div className="w-full max-w-md space-y-6">
+          <div className="flex items-center justify-between lg:hidden">
+            <Link to="/" className="flex items-center">
+              <CyberShieldLogo size="sm" showText />
+            </Link>
+            <Link to="/" className="text-xs font-semibold text-cs-inkMuted hover:text-cs-cobalt flex items-center gap-1">
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </Link>
           </div>
 
-          {/* Form Container Card */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
-            {/* Header Tabs */}
-            <div className="flex border-b border-slate-200 dark:border-slate-800 pb-1">
+          <div className="cs-card rounded-3xl p-6 sm:p-8 space-y-6 text-left">
+            {/* Mode Switcher */}
+            <div className="grid grid-cols-2 p-1 rounded-2xl bg-cs-surfaceAlt border border-cs-border">
               <button
-                onClick={() => setIsLogin(true)}
-                className={`flex-1 pb-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
-                  isLogin
-                    ? 'text-primary border-primary'
-                    : 'text-slate-500 border-transparent hover:text-slate-800 dark:hover:text-slate-300'
+                type="button"
+                onClick={() => switchMode('login')}
+                className={`py-2 text-xs sm:text-sm font-bold rounded-xl transition-all cursor-pointer ${
+                  mode === 'login'
+                    ? 'bg-cs-surface text-cs-ink shadow-cs-sm'
+                    : 'text-cs-inkMuted hover:text-cs-ink'
                 }`}
               >
                 Sign In
               </button>
               <button
-                onClick={() => setIsLogin(false)}
-                className={`flex-1 pb-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
-                  !isLogin
-                    ? 'text-primary border-primary'
-                    : 'text-slate-500 border-transparent hover:text-slate-800 dark:hover:text-slate-300'
+                type="button"
+                onClick={() => switchMode('signup')}
+                className={`py-2 text-xs sm:text-sm font-bold rounded-xl transition-all cursor-pointer ${
+                  mode === 'signup'
+                    ? 'bg-cs-surface text-cs-ink shadow-cs-sm'
+                    : 'text-cs-inkMuted hover:text-cs-ink'
                 }`}
               >
                 Create Account
               </button>
             </div>
 
-            {/* Forms */}
-            {isLogin ? (
-              /* LOGIN FORM */
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
+            {errors.general && (
+              <div
+                role="alert"
+                className="p-3 rounded-2xl bg-cs-coral/15 border border-cs-coral/40 flex items-start gap-2.5 text-xs text-cs-ink"
+              >
+                <AlertCircle className="h-4 w-4 text-cs-coral shrink-0 mt-0.5" />
+                <span>{errors.general}</span>
+              </div>
+            )}
+
+            {resetSentTo && (
+              <div className="p-3 rounded-2xl bg-cs-teal/15 border border-cs-teal/40 flex items-start gap-2.5 text-xs text-cs-ink">
+                <CheckCircle2 className="h-4 w-4 text-cs-teal shrink-0 mt-0.5" />
+                <span>Password reset instructions were sent to {resetSentTo}.</span>
+              </div>
+            )}
+
+            {mode === 'login' ? (
+              <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <label htmlFor="login-email" className="text-xs font-bold text-cs-ink">
                     Email Address
                   </label>
                   <div className="relative">
-                    <Mail className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                    <Mail className="absolute left-3.5 top-3 h-4 w-4 text-cs-inkMuted" />
                     <input
+                      id="login-email"
                       type="email"
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@company.com"
-                      required
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
+                      placeholder="you@domain.com"
+                      disabled={authActionLoading}
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm"
                     />
                   </div>
+                  {errors.email && <p className="text-[11px] font-medium text-cs-coral">{errors.email}</p>}
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="login-password" className="text-xs font-bold text-cs-ink">
                       Password
                     </label>
                     <button
                       type="button"
                       onClick={handleForgotPassword}
-                      className="text-xs font-semibold text-primary hover:text-primary-dark transition-colors"
+                      disabled={isResetting || authActionLoading}
+                      className="text-xs font-semibold text-cs-cobalt hover:underline cursor-pointer disabled:opacity-50"
                     >
-                      Forgot password?
+                      {isResetting ? 'Sending...' : 'Forgot password?'}
                     </button>
                   </div>
                   <div className="relative">
-                    <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                    <Lock className="absolute left-3.5 top-3 h-4 w-4 text-cs-inkMuted" />
                     <input
+                      id="login-password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      required
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
+                      placeholder="Enter your password"
+                      disabled={authActionLoading}
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-2.5 p-0.5 text-cs-inkMuted hover:text-cs-ink cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  {errors.password && <p className="text-[11px] font-medium text-cs-coral">{errors.password}</p>}
                 </div>
 
-                <label className="flex items-center gap-2.5 cursor-pointer text-xs pt-1">
+                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-cs-inkMuted">
                   <input
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
+                    className="rounded border-cs-border text-cs-cobalt focus:ring-cs-cobalt h-4 w-4"
                   />
-                  <span className="text-slate-600 dark:text-slate-400 font-medium">Remember me on this workstation</span>
+                  <span>Keep me signed in on this device</span>
                 </label>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-primary hover:bg-primary-dark text-white text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                  disabled={authActionLoading}
+                  className="w-full py-3 bg-cs-cobalt hover:bg-cs-cobaltHover disabled:opacity-60 text-white text-sm font-bold rounded-xl transition-colors shadow-cs-tactile flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  Sign In to Dashboard <ChevronRight className="h-4 w-4" />
+                  {authActionLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Signing In...
+                    </>
+                  ) : (
+                    <>
+                      Sign In <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </button>
               </form>
             ) : (
-              /* SIGNUP FORM */
-              <form onSubmit={handleSignupSubmit} className="space-y-3.5">
+              <form onSubmit={handleSignupSubmit} noValidate className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">First Name *</label>
+                    <label htmlFor="signup-first" className="text-xs font-bold text-cs-ink">
+                      First Name
+                    </label>
                     <input
+                      id="signup-first"
                       type="text"
+                      autoComplete="given-name"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Jane"
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
+                      placeholder="Alex"
+                      disabled={authActionLoading}
+                      className="w-full px-3 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm"
                     />
+                    {errors.firstName && <p className="text-[11px] font-medium text-cs-coral">{errors.firstName}</p>}
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Last Name *</label>
+                    <label htmlFor="signup-last" className="text-xs font-bold text-cs-ink">
+                      Last Name
+                    </label>
                     <input
+                      id="signup-last"
                       type="text"
+                      autoComplete="family-name"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
-                      placeholder="Doe"
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
+                      placeholder="Morgan"
+                      disabled={authActionLoading}
+                      className="w-full px-3 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm"
                     />
+                    {errors.lastName && <p className="text-[11px] font-medium text-cs-coral">{errors.lastName}</p>}
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Email Address *</label>
+                  <label htmlFor="signup-email" className="text-xs font-bold text-cs-ink">
+                    Email Address
+                  </label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <Mail className="absolute left-3.5 top-3 h-4 w-4 text-cs-inkMuted" />
                     <input
+                      id="signup-email"
                       type="email"
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="jane@company.com"
-                      required
-                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
+                      placeholder="you@domain.com"
+                      disabled={authActionLoading}
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm"
                     />
                   </div>
+                  {errors.email && <p className="text-[11px] font-medium text-cs-coral">{errors.email}</p>}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="signup-password" className="text-xs font-bold text-cs-ink">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-3 h-4 w-4 text-cs-inkMuted" />
+                    <input
+                      id="signup-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      disabled={authActionLoading}
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-2.5 p-0.5 text-cs-inkMuted hover:text-cs-ink cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+
+                  {passwordStrength && (
+                    <div className="space-y-1 pt-0.5">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-cs-inkMuted">Password strength</span>
+                        <span className={`font-bold ${passwordStrength.textColor}`}>{passwordStrength.label}</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-cs-surfaceAlt rounded-full overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-300 ${passwordStrength.barColor}`}
+                          style={{ width: `${Math.max(12, passwordStrength.strengthScore)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {errors.password && <p className="text-[11px] font-medium text-cs-coral">{errors.password}</p>}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Phone Number</label>
+                  <label htmlFor="signup-confirm" className="text-xs font-bold text-cs-ink">
+                    Confirm Password
+                  </label>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <Lock className="absolute left-3.5 top-3 h-4 w-4 text-cs-inkMuted" />
                     <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+1 (555) 000-0000"
-                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Gender</label>
-                    <select
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary cursor-pointer"
-                    >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                      <option value="Prefer not to say">Prefer not to say</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Age *</label>
-                    <input
-                      type="number"
-                      value={age}
-                      onChange={(e) => setAge(e.target.value)}
-                      placeholder="21"
-                      required
-                      min="13"
-                      max="120"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Password *</label>
-                    <input
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Confirm *</label>
-                    <input
-                      type="password"
+                      id="signup-confirm"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••••"
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder-slate-400"
+                      placeholder="Repeat your password"
+                      disabled={authActionLoading}
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      aria-label={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'}
+                      className="absolute right-3 top-2.5 p-0.5 text-cs-inkMuted hover:text-cs-ink cursor-pointer"
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
+                  {errors.confirmPassword && <p className="text-[11px] font-medium text-cs-coral">{errors.confirmPassword}</p>}
                 </div>
 
-                <label className="flex items-start gap-2.5 cursor-pointer text-xs pt-1">
-                  <input
-                    type="checkbox"
-                    checked={acceptTerms}
-                    onChange={(e) => setAcceptTerms(e.target.checked)}
-                    required
-                    className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4 mt-0.5"
-                  />
-                  <span className="text-slate-600 dark:text-slate-400">
-                    I accept the Terms of Service and Privacy Policy.
-                  </span>
-                </label>
+                <div className="space-y-1">
+                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-cs-inkMuted">
+                    <input
+                      type="checkbox"
+                      checked={acceptTerms}
+                      onChange={(e) => setAcceptTerms(e.target.checked)}
+                      className="rounded border-cs-border text-cs-cobalt focus:ring-cs-cobalt h-4 w-4 mt-0.5"
+                    />
+                    <span>
+                      I acknowledge the CyberShield Terms of Use and understand that raw passwords and API secrets are never stored.
+                    </span>
+                  </label>
+                  {errors.acceptTerms && <p className="text-[11px] font-medium text-cs-coral">{errors.acceptTerms}</p>}
+                </div>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-primary hover:bg-primary-dark text-white text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                  disabled={authActionLoading}
+                  className="w-full py-3 bg-cs-cobalt hover:bg-cs-cobaltHover disabled:opacity-60 text-white text-sm font-bold rounded-xl transition-colors shadow-cs-tactile flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  Create Account <ChevronRight className="h-4 w-4" />
+                  {authActionLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Creating Account...
+                    </>
+                  ) : (
+                    <>
+                      Create Account <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </button>
               </form>
             )}
 
-            {/* Divider */}
-            <div className="flex items-center gap-3 py-1">
-              <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
-              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Or</span>
-              <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
+            <div className="flex items-center gap-3">
+              <div className="flex-1 border-t border-cs-border" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-cs-inkMuted">Or</span>
+              <div className="flex-1 border-t border-cs-border" />
             </div>
 
-            {/* Google Authentication */}
-            <button
-              onClick={handleGoogleAuth}
-              className="w-full py-2.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-            >
-              <svg className="h-4 w-4" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.85z" />
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.85c.87-2.6 3.3-4.53 6.16-4.53z" />
-              </svg>
-              Continue with Google
-            </button>
-
-            {/* Guest Launcher (Login Only) */}
-            {isLogin && (
+            <div className="space-y-2.5">
               <button
-                onClick={handleGuestMode}
-                className="w-full py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                type="button"
+                onClick={handleGoogleAuth}
+                disabled={authActionLoading}
+                className="w-full py-2.5 border border-cs-border bg-cs-surface hover:bg-cs-surfaceAlt disabled:opacity-60 text-cs-ink text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
               >
-                Continue as Guest (No Registration)
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.85z" />
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.85c.87-2.6 3.3-4.53 6.16-4.53z" />
+                </svg>
+                <span>Continue with Google</span>
               </button>
-            )}
+
+              {mode === 'login' && (
+                <button
+                  type="button"
+                  onClick={handleGuestMode}
+                  disabled={authActionLoading}
+                  className="w-full py-2.5 bg-cs-surfaceAlt hover:bg-cs-lavender/60 disabled:opacity-60 text-cs-ink border border-cs-border text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  Continue as Temporary Guest (Deleted on Sign Out)
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

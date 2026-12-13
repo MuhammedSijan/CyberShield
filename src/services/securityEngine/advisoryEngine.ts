@@ -1,9 +1,8 @@
-import type { ScanItem } from '../../context/SecurityContext';
+import type { ScanRecord } from '../../firebase/scanService';
 
 export interface SecurityAdvisoryBrief {
   summary: string;
   explanation: string;
-  postureGrade: 'A+' | 'B' | 'C' | 'D' | 'Pending';
   strengths: string[];
   vulnerabilities: string[];
   recommendedActions: string[];
@@ -12,121 +11,97 @@ export interface SecurityAdvisoryBrief {
 }
 
 /**
- * Derives an authentic, explainable security advisory from actual scan records.
- * Never invents scan findings or fake statistics.
+ * Generates an evidence-based overview from actual recorded scans.
+ * Never fabricates scans or invents artificial security scores.
  */
-export function generateLocalSecurityAdvisory(
-  scans: ScanItem[],
-  safetyScore: number
-): SecurityAdvisoryBrief {
+export function generateLocalSecurityAdvisory(scans: ScanRecord[]): SecurityAdvisoryBrief {
   if (scans.length === 0) {
     return {
-      summary: 'Baseline Audit Standing By',
-      explanation: 'No diagnostic scans have been completed in your current session. Execute link, file, or password checks in the Security Hub to establish your cybersecurity posture baseline.',
-      postureGrade: 'Pending',
-      strengths: ['Sandbox active and ready for input analysis.'],
-      vulnerabilities: ['No active scans logged yet.'],
+      summary: 'No security scans recorded yet',
+      explanation:
+        'Run your first URL, phishing, QR, file, password, or secret check from the Security Hub to generate an authentic overview based on real findings.',
+      strengths: ['Local deterministic analysis engines are ready.'],
+      vulnerabilities: ['No completed scans in history yet.'],
       recommendedActions: [
-        'Test a suspicious web domain with the URL Safety Analyzer.',
-        'Evaluate your primary credential in the Password Health Checker.',
-        'Test your defensive instincts in the Cyber Hygiene Quiz.'
+        'Inspect a website link with the URL Safety Analyzer.',
+        'Check a suspicious email or SMS with the Phishing & Scam Detector.',
+        'Scan code or config text locally with the API Key & Secret Detector.',
       ],
       source: 'local_rule_engine',
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     };
   }
 
-  const dangerScans = scans.filter(s => s.riskLevel === 'Danger');
-  const suspiciousScans = scans.filter(s => s.riskLevel === 'Suspicious');
-  const safeScans = scans.filter(s => s.riskLevel === 'Safe');
+  const highRiskScans = scans.filter(
+    (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious'
+  );
+  const suspiciousScans = scans.filter((s) => s.riskLevel === 'Suspicious');
+  const cleanScans = scans.filter(
+    (s) => s.riskLevel === 'No obvious risk detected' || s.riskLevel === 'Low risk'
+  );
 
   const strengths: string[] = [];
   const vulnerabilities: string[] = [];
   const recommendedActions: string[] = [];
 
-  // Evaluate password audits
-  const pwdScans = scans.filter(s => s.type === 'password');
-  if (pwdScans.length > 0) {
-    const weakPwds = pwdScans.filter(p => p.riskLevel === 'Danger');
-    if (weakPwds.length > 0) {
-      vulnerabilities.push(`Weak credential entropy flagged in ${weakPwds.length} analyzed password(s).`);
-      recommendedActions.push('Upgrade vulnerable passwords to 16+ character passphrases using the Password Generator.');
-    } else {
-      strengths.push('Tested passwords demonstrate solid character entropy and resist dictionary attacks.');
-    }
+  if (cleanScans.length > 0) {
+    strengths.push(`${cleanScans.length} completed scan(s) showed low or no obvious local risk.`);
   }
 
-  // Evaluate URL audits
-  const urlScans = scans.filter(s => s.type === 'url');
-  if (urlScans.length > 0) {
-    const flaggedUrls = urlScans.filter(u => u.riskLevel === 'Danger' || u.riskLevel === 'Suspicious');
-    if (flaggedUrls.length > 0) {
-      vulnerabilities.push(`${flaggedUrls.length} web destination(s) flagged with typosquatting, unencrypted protocol, or deceptive structure.`);
-      recommendedActions.push('Avoid submitting credentials or financial details on the flagged domains.');
-    } else {
-      strengths.push('Inspected web destinations adhere to standard domain naming and SSL protocols.');
-    }
+  if (highRiskScans.length > 0) {
+    vulnerabilities.push(
+      `${highRiskScans.length} scan(s) identified High risk or Confirmed malicious indicators (most recent: ${highRiskScans[0].toolName} on "${highRiskScans[0].inputSummary}").`
+    );
+    recommendedActions.push('Review flagged High risk / Confirmed malicious reports immediately and follow their remediation steps.');
   }
 
-  // Evaluate File audits
-  const fileScans = scans.filter(s => s.type === 'file');
-  if (fileScans.length > 0) {
-    const dangerousFiles = fileScans.filter(f => f.riskLevel === 'Danger');
-    if (dangerousFiles.length > 0) {
-      vulnerabilities.push(`High-risk active content or disguised binary markers detected in ${dangerousFiles.length} file(s).`);
-      recommendedActions.push('Purge flagged file downloads from your workstation immediately.');
-    } else {
-      strengths.push('Audited files match standard document formats without disguised executable headers.');
-    }
+  if (suspiciousScans.length > 0) {
+    vulnerabilities.push(
+      `${suspiciousScans.length} scan(s) returned Suspicious indicators requiring manual verification.`
+    );
+    recommendedActions.push('Verify suspicious domains, senders, or files through independent trusted channels.');
   }
 
-  // Evaluate Phishing audits
-  const phishScans = scans.filter(s => s.type === 'phishing');
-  if (phishScans.length > 0) {
-    const flaggedPhish = phishScans.filter(p => p.riskLevel === 'Danger' || p.riskLevel === 'Suspicious');
-    if (flaggedPhish.length > 0) {
-      vulnerabilities.push(`Social engineering markers (urgent threat language / credential coercion) detected in ${flaggedPhish.length} message(s).`);
-      recommendedActions.push('Treat urgent messages with skepticism; verify requests via an independent phone call or official portal.');
-    } else {
-      strengths.push('Analyzed communications do not exhibit high-pressure phishing indicators.');
-    }
+  const secretAlerts = scans.filter(
+    (s) => s.toolId === 'secret-detector' && (s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious' || s.riskLevel === 'Suspicious')
+  );
+  if (secretAlerts.length > 0) {
+    recommendedActions.push('Revoke and rotate any exposed API keys or credentials flagged by the Secret Detector.');
   }
 
-  // Determine overall posture grade
-  let postureGrade: SecurityAdvisoryBrief['postureGrade'] = 'A+';
-  let summary = 'Security Posture is Robust';
-  if (safetyScore < 40) {
-    postureGrade = 'D';
-    summary = 'Critical Security Hazards Detected';
-  } else if (safetyScore < 70) {
-    postureGrade = 'C';
-    summary = 'Elevated Risk Factors Require Remediation';
-  } else if (safetyScore < 90) {
-    postureGrade = 'B';
-    summary = 'Moderate Posture with Minor Vulnerabilities';
+  const weakPasswords = scans.filter(
+    (s) => s.toolId === 'password-checker' && (s.riskLevel === 'High risk' || s.riskLevel === 'Suspicious')
+  );
+  if (weakPasswords.length > 0) {
+    recommendedActions.push('Replace weak passwords using the Secure Password Generator and enable MFA.');
   }
 
   if (vulnerabilities.length === 0) {
-    vulnerabilities.push('No critical vulnerabilities detected in your active scan history.');
+    vulnerabilities.push('No high-risk or suspicious indicators recorded in your current scan history.');
   }
   if (strengths.length === 0) {
-    strengths.push('Active scanning underway.');
+    strengths.push('Active threat verification is underway.');
   }
   if (recommendedActions.length === 0) {
-    recommendedActions.push('Continue checking unknown links and attachments before opening.');
-    recommendedActions.push('Maintain unique passwords across all personal and work services.');
+    recommendedActions.push('Continue verifying unfamiliar links, attachments, and messages before trusting them.');
   }
 
-  const explanation = `Based on an analysis of ${scans.length} active scan(s) (${safeScans.length} clean, ${suspiciousScans.length} suspicious, ${dangerScans.length} high-risk), your overall security index is ${safetyScore}/100. ${dangerScans.length > 0 ? 'Immediate remediation is advised for flagged items.' : 'Keep practicing regular threat verification.'}`;
+  const summary =
+    highRiskScans.length > 0
+      ? `${highRiskScans.length} High-Risk Finding${highRiskScans.length === 1 ? '' : 's'} Detected`
+      : suspiciousScans.length > 0
+      ? `${suspiciousScans.length} Suspicious Item${suspiciousScans.length === 1 ? '' : 's'} Under Review`
+      : `${scans.length} Completed Audit${scans.length === 1 ? '' : 's'} — No High-Risk Findings`;
+
+  const explanation = `Summary compiled from ${scans.length} recorded scan(s): ${cleanScans.length} low/no obvious risk, ${suspiciousScans.length} suspicious, and ${highRiskScans.length} high-risk or confirmed malicious.`;
 
   return {
     summary,
     explanation,
-    postureGrade,
     strengths,
     vulnerabilities,
     recommendedActions: recommendedActions.slice(0, 3),
     source: 'local_rule_engine',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
   };
 }

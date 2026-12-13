@@ -1,263 +1,237 @@
-import type { ScanItem } from '../context/SecurityContext';
+import type { ScanRecord } from '../firebase/scanService';
 import type { User } from '../context/AuthContext';
 
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function badgeClass(riskLevel: ScanRecord['riskLevel']): string {
+  switch (riskLevel) {
+    case 'Confirmed malicious':
+    case 'High risk':
+      return 'badge-danger';
+    case 'Suspicious':
+      return 'badge-suspicious';
+    case 'Inconclusive':
+    case 'Analysis failed':
+      return 'badge-muted';
+    default:
+      return 'badge-safe';
+  }
+}
+
 /**
- * Compiles and triggers an authentic, browser-native PDF print/export of completed security audits.
- * Redacts any sensitive credentials and contains only real user scan results.
+ * Generates an XSS-safe, printable PDF security report from recorded ScanRecords.
+ * Contains only redacted metadata (never raw passwords or raw API secrets).
  */
-export const generatePDFReport = (
-  scans: ScanItem[],
-  overallScore: number,
-  sessionDurationMs: number,
-  user: User | null
-) => {
+export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
   const now = new Date();
   const dateStr = now.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
+    day: 'numeric',
   });
   const timeStr = now.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
-    hour12: true
+    hour12: true,
   });
 
-  const formatDuration = (ms: number) => {
-    const totalSecs = Math.floor(ms / 1000);
-    const mins = Math.floor(totalSecs / 60);
-    const secs = totalSecs % 60;
-    return `${mins}m ${secs}s`;
-  };
+  const highRiskCount = scans.filter(
+    (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious'
+  ).length;
+  const suspiciousCount = scans.filter((s) => s.riskLevel === 'Suspicious').length;
+  const cleanOrLowCount = scans.filter(
+    (s) => s.riskLevel === 'No obvious risk detected' || s.riskLevel === 'Low risk'
+  ).length;
 
-  const safeScans = scans.filter(s => s.riskLevel === 'Safe');
-  const suspiciousScans = scans.filter(s => s.riskLevel === 'Suspicious');
-  const dangerousScans = scans.filter(s => s.riskLevel === 'Danger');
+  const userIdentity = user?.displayName
+    ? `${escapeHtml(user.displayName)}${user.email ? ` (${escapeHtml(user.email)})` : ''}`
+    : 'Guest Session';
 
-  let overallRating = 'A+ (Secure)';
-  let overallColor = '#10B981';
-  if (scans.length === 0) {
-    overallRating = 'Pending (No Audits Completed)';
-    overallColor = '#64748B';
-  } else if (overallScore < 40) {
-    overallRating = 'D (Critical Hazard)';
-    overallColor = '#EF4444';
-  } else if (overallScore < 70) {
-    overallRating = 'C (Caution Required)';
-    overallColor = '#F59E0B';
-  } else if (overallScore < 90) {
-    overallRating = 'B (Moderate Posture)';
-    overallColor = '#3B82F6';
+  const htmlContent = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CyberShield Security Report - ${escapeHtml(dateStr)}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #202735;
+      background: #FFFFFF;
+      margin: 0;
+      padding: 0;
+      font-size: 10.5pt;
+      line-height: 1.45;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #356AE6;
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+    .brand { font-size: 19pt; font-weight: 800; color: #202735; }
+    .brand span { color: #356AE6; }
+    .meta { font-size: 9pt; color: #525C6E; margin-top: 2px; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .summary-card {
+      border: 1px solid #E2DDD0;
+      border-radius: 10px;
+      padding: 10px;
+      background: #F7F5EF;
+    }
+    .summary-card .label { font-size: 7.5pt; text-transform: uppercase; color: #525C6E; font-weight: 700; }
+    .summary-card .value { font-size: 15pt; font-weight: 800; margin-top: 2px; }
+    .section-title {
+      font-size: 11pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      border-bottom: 1px solid #E2DDD0;
+      padding-bottom: 5px;
+      margin: 18px 0 12px 0;
+    }
+    .report-card {
+      border: 1px solid #E2DDD0;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+      page-break-inside: avoid;
+    }
+    .report-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .report-title { font-weight: 700; font-size: 10.5pt; }
+    .badge { font-size: 8pt; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+    .badge-safe { background: #EDF8F5; color: #1D6E60; border: 1px solid #55B8A5; }
+    .badge-suspicious { background: #FEF7E6; color: #92400E; border: 1px solid #F59E0B; }
+    .badge-danger { background: #FDF0EC; color: #9F2D1C; border: 1px solid #F18B72; }
+    .badge-muted { background: #EFECE3; color: #525C6E; border: 1px solid #E2DDD0; }
+    .mono-box {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #F7F5EF;
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 8.5pt;
+      word-break: break-all;
+      margin: 6px 0;
+    }
+    .detail-row { font-size: 9pt; color: #202735; margin-top: 4px; }
+    ul { margin: 4px 0 0 18px; padding: 0; font-size: 8.8pt; color: #525C6E; }
+    .footer {
+      margin-top: 24px;
+      padding-top: 8px;
+      border-top: 1px solid #E2DDD0;
+      font-size: 8pt;
+      color: #525C6E;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">Cyber<span>Shield</span></div>
+      <div class="meta">Evidence-Based Security Analysis Report</div>
+      <div class="meta">Account: ${userIdentity}</div>
+    </div>
+    <div style="text-align:right;">
+      <div class="meta"><strong>Generated:</strong> ${escapeHtml(dateStr)}</div>
+      <div class="meta">${escapeHtml(timeStr)}</div>
+    </div>
+  </div>
+
+  <div class="summary-grid">
+    <div class="summary-card">
+      <div class="label">Total Scans</div>
+      <div class="value">${scans.length}</div>
+    </div>
+    <div class="summary-card">
+      <div class="label">Low / No Risk</div>
+      <div class="value" style="color:#1D6E60;">${cleanOrLowCount}</div>
+    </div>
+    <div class="summary-card">
+      <div class="label">Suspicious</div>
+      <div class="value" style="color:#92400E;">${suspiciousCount}</div>
+    </div>
+    <div class="summary-card">
+      <div class="label">High / Malicious</div>
+      <div class="value" style="color:#9F2D1C;">${highRiskCount}</div>
+    </div>
+  </div>
+
+  <div class="section-title">Scan Reports (${scans.length})</div>
+
+  ${
+    scans.length === 0
+      ? '<p class="detail-row">No scan records available to export.</p>'
+      : scans
+          .map(
+            (scan, i) => `
+    <div class="report-card">
+      <div class="report-top">
+        <span class="report-title">${i + 1}. ${escapeHtml(scan.toolName)}</span>
+        <span class="badge ${badgeClass(scan.riskLevel)}">${escapeHtml(scan.riskLevel)} (${scan.riskScore}/100)</span>
+      </div>
+      <div class="mono-box">${escapeHtml(scan.inputSummary)}</div>
+      <div class="detail-row"><strong>Timestamp:</strong> ${escapeHtml(new Date(scan.timestamp).toLocaleString())}</div>
+      <div class="detail-row"><strong>External Verification:</strong> ${escapeHtml(scan.externalVerificationStatus)}</div>
+      ${
+        scan.findings.length > 0
+          ? `<div class="detail-row"><strong>Findings:</strong></div>
+             <ul>${scan.findings
+               .slice(0, 8)
+               .map(
+                 (f) =>
+                   `<li><strong>[${escapeHtml(f.severity.toUpperCase())}] ${escapeHtml(f.title)}:</strong> ${escapeHtml(f.description)}${f.evidence ? ` <em>(Evidence: ${escapeHtml(f.evidence)})</em>` : ''}</li>`
+               )
+               .join('')}</ul>`
+          : '<div class="detail-row"><strong>Findings:</strong> No risk indicators triggered.</div>'
+      }
+      ${
+        scan.recommendedActions.length > 0
+          ? `<div class="detail-row"><strong>Recommendations:</strong></div>
+             <ul>${scan.recommendedActions
+               .slice(0, 5)
+               .map((r) => `<li>${escapeHtml(r)}</li>`)
+               .join('')}</ul>`
+          : ''
+      }
+      ${
+        scan.analysisLimitations.length > 0
+          ? `<div class="detail-row"><strong>Limitations:</strong> ${escapeHtml(scan.analysisLimitations.join(' '))}</div>`
+          : ''
+      }
+    </div>`
+          )
+          .join('')
   }
 
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-      <meta charset="UTF-8">
-      <title>CyberShield Security Audit Report - ${dateStr}</title>
-      <style>
-        @page {
-          size: A4;
-          margin: 15mm;
-        }
-        body {
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-          color: #0F172A;
-          background: #FFFFFF;
-          margin: 0;
-          padding: 0;
-          font-size: 11pt;
-          line-height: 1.45;
-        }
-        .header {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          border-bottom: 2px solid #2563EB;
-          padding-bottom: 12px;
-          margin-bottom: 20px;
-        }
-        .brand {
-          font-size: 20pt;
-          font-weight: 800;
-          color: #0F172A;
-          letter-spacing: -0.5px;
-        }
-        .brand span {
-          color: #2563EB;
-        }
-        .meta-text {
-          font-size: 9pt;
-          color: #64748B;
-          margin-top: 3px;
-        }
-        .summary-grid {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 10px;
-          margin-bottom: 24px;
-        }
-        .summary-card {
-          border: 1px solid #E2E8F0;
-          border-radius: 8px;
-          padding: 10px;
-          background: #F8FAFC;
-        }
-        .summary-card .label {
-          font-size: 8pt;
-          text-transform: uppercase;
-          color: #64748B;
-          font-weight: 700;
-        }
-        .summary-card .value {
-          font-size: 14pt;
-          font-weight: 800;
-          color: #0F172A;
-          margin-top: 2px;
-        }
-        .section-title {
-          font-size: 12pt;
-          font-weight: 800;
-          color: #0F172A;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          border-bottom: 1px solid #E2E8F0;
-          padding-bottom: 6px;
-          margin: 20px 0 12px 0;
-        }
-        .audit-item {
-          border: 1px solid #E2E8F0;
-          border-radius: 8px;
-          padding: 12px;
-          margin-bottom: 10px;
-          page-break-inside: avoid;
-        }
-        .audit-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 6px;
-        }
-        .audit-title {
-          font-size: 10.5pt;
-          font-weight: 700;
-          color: #0F172A;
-        }
-        .badge {
-          font-size: 8pt;
-          font-weight: 700;
-          padding: 3px 8px;
-          border-radius: 4px;
-          text-transform: uppercase;
-        }
-        .badge-safe { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
-        .badge-suspicious { background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A; }
-        .badge-danger { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
-        .audit-detail {
-          font-size: 9pt;
-          color: #475569;
-          margin-top: 4px;
-        }
-        .target-box {
-          font-family: monospace;
-          background: #F1F5F9;
-          padding: 4px 8px;
-          border-radius: 4px;
-          font-size: 9pt;
-          word-break: break-all;
-          margin: 4px 0;
-        }
-        .empty-state {
-          padding: 30px;
-          text-align: center;
-          color: #64748B;
-          border: 1px dashed #CBD5E1;
-          border-radius: 8px;
-        }
-        .footer {
-          margin-top: 30px;
-          padding-top: 10px;
-          border-top: 1px solid #E2E8F0;
-          font-size: 8pt;
-          color: #94A3B8;
-          display: flex;
-          justify-content: space-between;
-        }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div>
-          <div class="brand">Cyber<span>Shield</span></div>
-          <div class="meta-text">Cryptographic Client-Side Security Diagnostic Report</div>
-          <div class="meta-text">Audited Identity: ${user?.firstName ? `${user.firstName} ${user.lastName || ''} (${user.email || 'Registered'})` : 'Local Guest Session'}</div>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 9pt; font-weight: 700; color: #0F172A;">Generated: ${dateStr}</div>
-          <div class="meta-text">${timeStr}</div>
-          <div class="meta-text">Session Active: ${formatDuration(sessionDurationMs)}</div>
-        </div>
-      </div>
+  <div class="footer">
+    <span>CyberShield Security Platform</span>
+    <span>Redacted Metadata Only (No Raw Passwords or API Secrets)</span>
+  </div>
+</body>
+</html>`;
 
-      <div class="summary-grid">
-        <div class="summary-card">
-          <div class="label">Total Audits</div>
-          <div class="value">${scans.length}</div>
-        </div>
-        <div class="summary-card">
-          <div class="label">Calculated Score</div>
-          <div class="value" style="color: ${overallColor};">${scans.length === 0 ? '--' : `${overallScore}/100`}</div>
-        </div>
-        <div class="summary-card">
-          <div class="label">Safe / Clean</div>
-          <div class="value" style="color: #059669;">${safeScans.length}</div>
-        </div>
-        <div class="summary-card">
-          <div class="label">Threat Flags</div>
-          <div class="value" style="color: ${dangerousScans.length > 0 ? '#DC2626' : '#64748B'};">
-            ${dangerousScans.length + suspiciousScans.length}
-          </div>
-        </div>
-      </div>
-
-      <div class="section-title">Verified Audit Records (${scans.length})</div>
-
-      ${scans.length === 0 ? `
-        <div class="empty-state">
-          <strong>No Security Audits Executed</strong><br/>
-          Zero scan records logged in this session. Run checks in the Security Hub to generate diagnostic audit entries.
-        </div>
-      ` : scans.map((scan, idx) => `
-        <div class="audit-item">
-          <div class="audit-header">
-            <span class="audit-title">${idx + 1}. [${scan.type.toUpperCase()}] Inspection</span>
-            <span class="badge ${scan.riskLevel === 'Safe' ? 'badge-safe' : scan.riskLevel === 'Suspicious' ? 'badge-suspicious' : 'badge-danger'}">
-              ${scan.riskLevel}
-            </span>
-          </div>
-          <div class="target-box">${scan.target}</div>
-          <div class="audit-detail"><strong>Evaluation Outcome:</strong> ${scan.result}</div>
-          <div class="audit-detail"><strong>Risk Factor:</strong> ${scan.riskScore}/100 &nbsp;•&nbsp; <strong>Timestamp:</strong> ${new Date(scan.timestamp).toLocaleString()}</div>
-        </div>
-      `).join('')}
-
-      <div class="section-title">Security Governance Assessment</div>
-      <div style="font-size: 9.5pt; color: #334155; line-height: 1.5; margin-bottom: 20px;">
-        <strong>Rating: ${overallRating}</strong><br/>
-        This security report reflects real telemetry evaluated locally in the CyberShield sandbox. All password strings are masked for privacy. No sensitive cryptographic credentials, private tokens, or payload bytes are transmitted to external servers.
-      </div>
-
-      <div class="footer">
-        <span>CyberShield Security Platform • https://cybershield.io</span>
-        <span>Confidential Security Audit Document</span>
-      </div>
-    </body>
-    </html>
-  `;
-
-  // Create an invisible iframe for direct reliable printing without popup blocking
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
@@ -265,7 +239,6 @@ export const generatePDFReport = (
   iframe.style.width = '0';
   iframe.style.height = '0';
   iframe.style.border = '0';
-
   document.body.appendChild(iframe);
 
   const doc = iframe.contentWindow?.document;
@@ -273,21 +246,21 @@ export const generatePDFReport = (
     doc.open();
     doc.write(htmlContent);
     doc.close();
-
     setTimeout(() => {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
       setTimeout(() => {
-        document.body.removeChild(iframe);
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
       }, 1000);
-    }, 400);
+    }, 350);
   } else {
-    // Fallback: window.open if iframe fails
     const win = window.open('', '_blank');
     if (win) {
       win.document.write(htmlContent);
       win.document.close();
-      setTimeout(() => win.print(), 400);
+      setTimeout(() => win.print(), 350);
     }
   }
 };

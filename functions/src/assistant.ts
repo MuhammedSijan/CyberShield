@@ -1,81 +1,143 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
-import { callGeminiAI } from "./utils/gemini";
+import { callGeminiAI, parseGeminiJson } from "./utils/gemini";
+import { enforceRateLimit } from "./utils/rateLimit";
 
 interface ChatMessage {
   role: "user" | "model";
   text: string;
 }
 
+interface ScanContextPayload {
+  toolName: string;
+  inputSummary: string;
+  riskLevel: string;
+  riskScore: number;
+  findings: Array<{ title: string; severity: string; description: string }>;
+  externalVerificationStatus?: string;
+  analysisLimitations?: string[];
+}
+
 interface AssistantRequest {
   question: string;
-  chatHistory: ChatMessage[];
-  score: number;
-  recentThreats: string[];
+  chatHistory?: ChatMessage[];
+  selectedScan?: ScanContextPayload | null;
+  scanStats?: {
+    totalScans: number;
+    highRiskCount: number;
+    suspiciousCount: number;
+  };
 }
 
 export const shieldAssistantProxy = onCall<AssistantRequest>(
   {
     region: "us-central1",
-    enforceAppCheck: process.env.FUNCTIONS_EMULATOR === "true" ? false : true,
-    secrets: ["GEMINI_API_KEY"]
+    enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true",
+    secrets: ["GEMINI_API_KEY"],
   },
   async (request) => {
-    // 1. Authentication Check
     if (!request.auth) {
-      throw new HttpsError("unauthenticated", "Authentication is required to query the security assistant.");
+      throw new HttpsError("unauthenticated", "Authentication is required to use ShieldAI.");
     }
+    enforceRateLimit(request.auth.uid, "shieldAssistantProxy", 25, 60_000);
 
-    // 2. Parameters Sanitization and Validation
     const question = request.data?.question?.trim();
     if (!question || typeof question !== "string" || question.length > 2048) {
-      throw new HttpsError("invalid-argument", "A valid question string under 2048 characters is required.");
+      throw new HttpsError("invalid-argument", "A valid question under 2048 characters is required.");
     }
 
-    const score = Number(request.data?.score ?? 100);
-    const recentThreats = Array.isArray(request.data?.recentThreats) ? request.data.recentThreats.slice(0, 5) : [];
-    const chatHistory = Array.isArray(request.data?.chatHistory) ? request.data.chatHistory.slice(-10) : []; // Keep last 10 messages max
+    const chatHistory = Array.isArray(request.data?.chatHistory)
+      ? request.data.chatHistory.slice(-8).map((m) => ({
+          role: m.role === "user" ? "user" : "model",
+          text: String(m.text || "").slice(0, 1200),
+        }))
+      : [];
 
-    logger.info(`shieldAssistantProxy triggered by user ${request.auth.uid}`);
+    const selectedScan = request.data?.selectedScan;
+    const scanStats = request.data?.scanStats;
 
-    // 3. Compile context prompt
-    const systemInstruction = `You are CyberShield ShieldAI, an expert personal cybersecurity analyst. 
-Answer the user's cybersecurity question with professional, technical, yet user-friendly insights. 
-You are aware of the user's current CyberShield security status:
-- Current safety rating score: ${score}/100
-- Recent security warning categories: ${recentThreats.join(", ") || "No recent threats flagged"}
+    logger.info(`shieldAssistantProxy triggered by ${request.auth.uid}`);
 
-Your responses must be structured JSON matching this exact typescript schema:
+    const systemInstruction = `You are ShieldAI, the cybersecurity assistant inside CyberShield.
+Rules:
+1. Ground explanations strictly in cybersecurity best practices and the scan findings/context provided.
+2. NEVER invent scan findings or claim an unverified URL/file is guaranteed safe.
+3. NEVER override the deterministic risk engine's risk level or risk score.
+4. NEVER ask users to paste raw passwords or live private API keys.
+5. Return valid JSON matching this exact schema:
 {
-  "answer": "Your detailed markdown-formatted answer to the user's inquiry. Use bullet points or code snippets if helpful.",
-  "indicators": ["relevant cybersecurity concepts or warning markers mentioned"],
-  "recommendations": ["top recommendations related to the user's query"],
-  "immediateActions": ["immediate mitigation actions if the user is describing an active incident"]
+  "answer": "Clear, helpful markdown response answering the user's question",
+  "indicators": ["key concepts or scan indicators referenced"],
+  "recommendations": ["practical, actionable precautions"],
+  "immediateActions": ["urgent remediation steps only if relevant to an active threat, else empty array"]
 }`;
 
-    // Compile chat history context
-    const historyContext = chatHistory
-      .map((msg) => `${msg.role === "user" ? "User Query" : "ShieldAI Response"}: ${msg.text}`)
+    const scanContextText = selectedScan
+      ? `Selected Scan Context:
+- Tool: ${String(selectedScan.toolName).slice(0, 60)}
+- Target Summary: ${String(selectedScan.inputSummary).slice(0, 140)}
+- Deterministic Risk Level: ${String(selectedScan.riskLevel).slice(0, 40)} (${Number(selectedScan.riskScore ?? 0)}/100)
+- External Lookup: ${String(selectedScan.externalVerificationStatus || "N/A").slice(0, 140)}
+- Findings:
+${(selectedScan.findings || [])
+  .slice(0, 8)
+  .map((f) => `  * [${String(f.severity).toUpperCase()}] ${String(f.title)}: ${String(f.description).slice(0, 180)}`)
+  .join("\n")}`
+      : `User Scan Overview: ${Number(scanStats?.totalScans ?? 0)} total scans (${Number(scanStats?.highRiskCount ?? 0)} high-risk/malicious, ${Number(scanStats?.suspiciousCount ?? 0)} suspicious).`;
+
+    const historyText = chatHistory
+      .map((m) => `${m.role === "user" ? "User" : "ShieldAI"}: ${m.text}`)
       .join("\n\n");
 
-    const prompt = `${historyContext ? `Conversation History:\n${historyContext}\n\n` : ""}User Current Question: "${question}"
+    const prompt = `${scanContextText}
 
-Please resolve the query and provide recommendations according to the schema.`;
+${historyText ? `Recent Conversation:\n${historyText}\n\n` : ""}User Question: "${question}"`;
 
     try {
-      const aiResponse = await callGeminiAI(prompt, systemInstruction);
-      return JSON.parse(aiResponse);
-    } catch (err: any) {
-      logger.error("AI security assistant query failed. Returning fallback.", err);
+      const raw = await callGeminiAI(prompt, systemInstruction, true);
+      const parsed = parseGeminiJson<{
+        answer?: string;
+        indicators?: string[];
+        recommendations?: string[];
+        immediateActions?: string[];
+      }>(raw);
+
+      if (!parsed.answer || typeof parsed.answer !== "string") {
+        throw new Error("Invalid ShieldAI JSON response: missing answer");
+      }
 
       return {
-        answer: "I apologize, but I am temporarily unable to connect to the CyberShield Intelligence service. Please check your network connection or try again shortly. For immediate security assistance, you can inspect your system logs or review standard secure practices in the Settings page.",
-        indicators: ["API service timeout or connectivity error"],
+        available: true,
+        source: "gemini",
+        answer: parsed.answer,
+        indicators: Array.isArray(parsed.indicators) ? parsed.indicators.slice(0, 6).map(String) : [],
+        recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations.slice(0, 5).map(String) : [],
+        immediateActions: Array.isArray(parsed.immediateActions) ? parsed.immediateActions.slice(0, 4).map(String) : [],
+      };
+    } catch (err) {
+      logger.warn("ShieldAI Gemini call failed; returning deterministic fallback.", err);
+
+      const fallbackAnswer = selectedScan
+        ? `**Deterministic Summary for ${selectedScan.toolName}:**\n\n- **Risk Assessment:** ${selectedScan.riskLevel} (${selectedScan.riskScore}/100)\n- **Target:** \`${selectedScan.inputSummary}\`\n- **External Status:** ${selectedScan.externalVerificationStatus || 'Local analysis'}\n\n${
+            selectedScan.findings.length > 0
+              ? `**Detected Findings:**\n${selectedScan.findings
+                  .slice(0, 5)
+                  .map((f) => `- **[${f.severity.toUpperCase()}] ${f.title}:** ${f.description}`)
+                  .join('\n')}`
+              : 'No threat indicators were triggered during local inspection.'
+          }\n\n*(Note: Live Gemini AI explanation is temporarily unavailable; showing verified local analysis details.)*`
+        : `ShieldAI's live Gemini connection is temporarily unavailable, so I cannot generate a custom AI answer right now.\n\nYou can continue running all deterministic security tools (URL Analyzer, Phishing Detector, QR Checker, File Analyzer, Password Checker/Generator, and API Key Detector) — all core risk assessments work without AI.`;
+
+      return {
+        available: false,
+        source: "fallback",
+        answer: fallbackAnswer,
+        indicators: selectedScan ? selectedScan.findings.slice(0, 4).map((f) => f.title) : ["Gemini AI temporarily unavailable"],
         recommendations: [
-          "Check local system firewall settings.",
-          "Verify network proxies or VPNs are configured correctly."
+          "Review the deterministic findings and limitations shown in the scan report.",
+          "Try asking ShieldAI again once backend connectivity or API secrets are verified.",
         ],
-        immediateActions: []
+        immediateActions: [],
       };
     }
   }
