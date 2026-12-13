@@ -46,17 +46,17 @@ export const Profile: React.FC = () => {
   const loginMethod = guestMode
     ? 'Anonymous Guest Session'
     : user?.provider === 'google.com'
-    ? 'Google Account'
-    : 'Email & Password';
+      ? 'Google Account'
+      : 'Email & Password';
 
   const canChangePassword = !guestMode && user?.provider !== 'google.com';
 
   const joinedDate = user?.createdAt
     ? new Date(user.createdAt).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      })
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    })
     : '—';
 
   const handleEditSubmit = async (e: React.FormEvent) => {
@@ -247,7 +247,7 @@ export const Profile: React.FC = () => {
             <ul className="space-y-2 text-sm text-[#A3A6AD] list-disc list-inside leading-relaxed">
               <li>Firestore security rules restrict all profile, settings, and history documents strictly to your authenticated UID.</li>
               <li>Raw passwords checked or generated locally are never saved to Firestore or sent to AI services.</li>
-              <li>Detected API keys and secrets are masked before display and never transmitted to Gemini.</li>
+              <li>Detected API keys and secrets are masked before display and never transmitted to AI services.</li>
             </ul>
           </div>
         </div>

@@ -46,14 +46,13 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
         {/* Collapsible Desktop Sidebar */}
         <motion.aside
           initial={false}
-          animate={{ width: sidebarCollapsed ? 76 : 256 }}
+          animate={{ width: sidebarCollapsed ? 76 : 272 }}
           transition={{ duration: 0.2, ease: 'easeInOut' }}
           className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#343840] bg-[#17191D] z-30 overflow-visible"
         >
           <div
-            className={`h-16 flex items-center border-b border-[#343840] shrink-0 ${
-              sidebarCollapsed ? 'justify-center px-2' : 'px-4'
-            }`}
+            className={`h-16 flex items-center border-b border-[#343840] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'px-4'
+              }`}
           >
             <Link to="/hub" className="flex items-center gap-2.5" aria-label="CyberShield Security Hub">
               <CyberShieldLogo size="sm" showText={!sidebarCollapsed} />
@@ -61,21 +60,12 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
           </div>
 
           <SidebarNav collapsed={sidebarCollapsed} />
-
-          <div
-            className={`p-3.5 border-t border-[#343840] font-mono text-[10px] tracking-[0.16em] uppercase text-[#747982] ${
-              sidebarCollapsed ? 'text-center' : ''
-            }`}
-          >
-            {sidebarCollapsed ? 'OPS' : 'LOCAL-FIRST // GEMINI ASSIST'}
-          </div>
         </motion.aside>
 
         {/* Main Workspace Container */}
         <div
-          className={`relative z-10 flex-1 flex flex-col min-h-screen min-w-0 transition-[padding] duration-200 ${
-            sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'
-          }`}
+          className={`relative z-10 flex-1 flex flex-col min-h-screen min-w-0 transition-[padding] duration-200 ${sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[272px]'
+            }`}
         >
           <Navbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
 

@@ -176,7 +176,7 @@ export const SecretDetector: React.FC = () => {
                 Awaiting Source or Configuration Text
               </h3>
               <p className="text-sm text-[#A3A6AD] max-w-sm mx-auto leading-relaxed">
-                Paste code or environment variables to detect hardcoded secrets with line references and masked previews. Raw secrets are never saved or sent to Gemini.
+                Paste code or environment variables to detect hardcoded secrets with line references and masked previews. Raw secrets are never saved or sent to AI services.
               </p>
             </div>
           )}

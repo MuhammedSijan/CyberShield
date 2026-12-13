@@ -134,7 +134,7 @@ export function analyzeSecretsInText(rawText: string): SecurityAuditResult {
   const findings: SecurityFinding[] = [];
   const limitations: string[] = [
     'Pattern-based credential scanning runs 100% locally in browser memory.',
-    'Raw detected secrets are immediately masked and are NEVER sent to Gemini AI or saved in Firestore history.',
+    'Raw detected secrets are immediately masked and are NEVER sent to AI services or saved in Firestore history.',
     'Custom proprietary token formats without recognizable prefixes or assignment keys may not be matched.',
   ];
 

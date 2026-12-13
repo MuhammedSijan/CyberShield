@@ -179,139 +179,320 @@ export const PlanetaryHorizonVisual: React.FC<{ className?: string }> = ({ class
 };
 
 /**
- * Reference 2 & 4 inspired orbital reconnaissance telemetry visual.
- * Maps orbital satellite scans, dotted trajectories, and violet scan beam to security telemetry.
+ * Stylized orbital reconnaissance telemetry illustration.
+ * Seamless full-bleed schematic SVG artwork designed to integrate directly into the About
+ * section background with a diagonal satellite light beam, comic-inspired hatch strata,
+ * and smooth radial/edge fading into #101114.
  */
-export const OrbitalReconVisual: React.FC<{ className?: string }> = ({ className = '' }) => {
-  const prefersReducedMotion = useReducedMotion();
+export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: boolean }> = ({
+  className = '',
+  reducedMotion = false,
+}) => {
+  const prefersReduced = useReducedMotion() || reducedMotion;
 
   return (
-    <div className={`relative w-full overflow-hidden cs-panel-deep ${className}`}>
-      <StarfieldLayer className="absolute inset-0 opacity-75" />
+    <div
+      className={`relative w-full h-full pointer-events-none select-none overflow-hidden ${className}`}
+      aria-hidden="true"
+      style={{
+        WebkitMaskImage:
+          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.6) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.92) 92%, rgba(0,0,0,0) 100%)',
+        maskImage:
+          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.6) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.92) 92%, rgba(0,0,0,0) 100%)',
+      }}
+    >
+      <StarfieldLayer className="absolute inset-0 opacity-70" />
 
       <svg
-        viewBox="0 0 960 440"
+        viewBox="0 0 1120 560"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="relative z-10 w-full h-auto block"
-        aria-label="Orbital security inspection layers illustration"
+        preserveAspectRatio="xMidYMid slice"
+        className="relative z-10 w-full h-full block"
       >
         <defs>
+          {/* Subtle comic-book / technical schematic tonal hatching */}
+          <pattern id="comicHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+            <line x1="0" y1="0" x2="0" y2="8" stroke="#A3A6AD" strokeOpacity="0.1" strokeWidth="1" />
+          </pattern>
+
+          {/* Subtle diagonal satellite beam extending toward planetary curvature and behind text */}
+          <linearGradient id="satelliteSweepBeam" x1="895" y1="108" x2="290" y2="455" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#A8A0C8" stopOpacity="0.28" />
+            <stop offset="35%" stopColor="#A8A0C8" stopOpacity="0.14" />
+            <stop offset="72%" stopColor="#8B9DB4" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#101114" stopOpacity="0" />
+          </linearGradient>
+
           <linearGradient id="scanConeGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#A8A0C8" stopOpacity="0.58" />
-            <stop offset="100%" stopColor="#A8A0C8" stopOpacity="0.03" />
+            <stop offset="0%" stopColor="#A8A0C8" stopOpacity="0.42" />
+            <stop offset="100%" stopColor="#A8A0C8" stopOpacity="0.02" />
           </linearGradient>
-          <linearGradient id="reconHorizon" x1="0" y1="290" x2="960" y2="390" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#262930" />
-            <stop offset="50%" stopColor="#464B56" />
-            <stop offset="100%" stopColor="#1B1E24" />
+
+          <linearGradient id="reconHorizon" x1="160" y1="360" x2="1100" y2="520" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#14161A" />
+            <stop offset="52%" stopColor="#2A2E38" />
+            <stop offset="100%" stopColor="#16181E" />
           </linearGradient>
-          <linearGradient id="reconFog" x1="0" y1="260" x2="0" y2="440" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#D6D9DF" stopOpacity="0.14" />
-            <stop offset="45%" stopColor="#24272D" stopOpacity="0.65" />
+
+          <linearGradient id="reconEdgeFadeTop" x1="0" y1="0" x2="0" y2="140" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#101114" stopOpacity="1" />
+            <stop offset="100%" stopColor="#101114" stopOpacity="0" />
+          </linearGradient>
+
+          <linearGradient id="reconEdgeFadeBottom" x1="0" y1="430" x2="0" y2="560" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#101114" stopOpacity="0" />
             <stop offset="100%" stopColor="#101114" stopOpacity="1" />
           </linearGradient>
         </defs>
 
-        {/* Orbital Arc Trajectories */}
-        <path d="M40 165 Q 480 45 920 190" stroke="#343840" strokeWidth="1" />
-        <path d="M20 225 Q 480 95 940 245" stroke="#343840" strokeWidth="1" strokeDasharray="3 5" />
-        <path d="M80 280 Q 490 165 910 295" stroke="#A8A0C8" strokeOpacity="0.35" strokeWidth="1" />
+        {/* Wide Subtle Diagonal Satellite Beam extending down-left toward surface & text backdrop */}
+        <motion.polygon
+          points="890,112 245,425 460,515 904,126"
+          fill="url(#satelliteSweepBeam)"
+          animate={prefersReduced ? undefined : { opacity: [0.75, 1, 0.75] }}
+          transition={{ duration: 7.5, repeat: Infinity, ease: 'easeInOut' }}
+        />
 
-        {/* Atmospheric Cloud Strata Horizon */}
+        {/* Stylized Orbital Arc Trajectories */}
+        <path d="M60 220 Q 590 68 1090 218" stroke="#343840" strokeWidth="1" />
+        <path d="M20 285 Q 600 132 1105 288" stroke="#343840" strokeWidth="1" strokeDasharray="3 6" />
+        <path d="M120 355 Q 620 205 1085 352" stroke="#A8A0C8" strokeOpacity="0.28" strokeWidth="1" />
+
+        {/* Stylized Planetary Limb with Schematic Comic Hatch Shading */}
         <path
-          d="M0 315 C 180 265, 390 258, 600 282 C 760 298, 870 322, 960 348 L 960 440 L 0 440 Z"
+          d="M110 432 C 340 345, 620 336, 900 375 C 1005 390, 1075 412, 1120 435 L 1120 560 L 110 560 Z"
           fill="url(#reconHorizon)"
         />
         <path
-          d="M0 315 C 180 265, 390 258, 600 282 C 760 298, 870 322, 960 348"
-          stroke="#A3A6AD"
-          strokeOpacity="0.45"
-          strokeWidth="1.5"
+          d="M110 432 C 340 345, 620 336, 900 375 C 1005 390, 1075 412, 1120 435 L 1120 560 L 110 560 Z"
+          fill="url(#comicHatch)"
         />
         <path
-          d="M0 350 C 210 308, 430 310, 680 335 C 800 348, 895 365, 960 385 L 960 440 L 0 440 Z"
-          fill="url(#reconFog)"
+          d="M110 432 C 340 345, 620 336, 900 375 C 1005 390, 1075 412, 1120 435"
+          stroke="#A3A6AD"
+          strokeOpacity="0.52"
+          strokeWidth="1.6"
+        />
+        <path
+          d="M190 462 C 420 388, 690 388, 975 430"
+          stroke="#A8A0C8"
+          strokeOpacity="0.24"
+          strokeWidth="1"
+          strokeDasharray="4 7"
         />
 
-        {/* Restrained Violet Scan Cone from Orbital Relay Node */}
+        {/* Vertical Verification Beam at Orbital Relay Node */}
         <motion.polygon
-          points="706,192 652,368 760,368"
+          points="795,252 742,438 848,438"
           fill="url(#scanConeGrad)"
-          animate={prefersReducedMotion ? undefined : { opacity: [0.65, 0.95, 0.65] }}
-          transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+          animate={prefersReduced ? undefined : { opacity: [0.55, 0.9, 0.55] }}
+          transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
         />
-        <ellipse cx="706" cy="368" rx="46" ry="9" fill="#A8A0C8" fillOpacity="0.22" stroke="#A8A0C8" strokeOpacity="0.55" strokeWidth="1" />
-        <circle cx="706" cy="368" r="3" fill="#F2F2F3" />
+        <ellipse
+          cx="795"
+          cy="438"
+          rx="48"
+          ry="9"
+          fill="#A8A0C8"
+          fillOpacity="0.16"
+          stroke="#A8A0C8"
+          strokeOpacity="0.5"
+          strokeWidth="1"
+        />
+        <circle cx="795" cy="438" r="2.8" fill="#F2F2F3" />
 
-        {/* Satellite Silhouette in Upper Right Orbit */}
-        <g transform="translate(745, 72) rotate(-14)">
-          <rect x="14" y="8" width="18" height="12" fill="#F2F2F3" stroke="#101114" strokeWidth="1" />
-          <rect x="-12" y="10" width="22" height="8" fill="#8B9DB4" fillOpacity="0.7" stroke="#A3A6AD" strokeWidth="0.8" />
-          <rect x="36" y="10" width="22" height="8" fill="#8B9DB4" fillOpacity="0.7" stroke="#A3A6AD" strokeWidth="0.8" />
-          <line x1="23" y1="20" x2="23" y2="28" stroke="#F2F2F3" strokeWidth="1.2" />
-        </g>
+        {/* Stylized Vector Satellite Silhouette (Predominantly Upper Right) */}
+        <motion.g
+          transform="translate(868, 86) rotate(-18)"
+          animate={prefersReduced ? undefined : { y: [0, -5, 0] }}
+          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          {/* Solar wing panels with crisp comic-inspired divider lines */}
+          <rect x="-24" y="10" width="32" height="11" rx="1" fill="#1D2025" stroke="#8B9DB4" strokeWidth="1.1" />
+          <line x1="-14" y1="10" x2="-14" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
+          <line x1="-4" y1="10" x2="-4" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
 
-        {/* Trajectory Lines & Floating Security Waypoint Nodes */}
-        <line x1="275" y1="355" x2="465" y2="215" stroke="#747982" strokeWidth="0.9" strokeDasharray="2 4" />
-        <line x1="465" y1="215" x2="590" y2="175" stroke="#A8A0C8" strokeOpacity="0.5" strokeWidth="0.9" strokeDasharray="2 4" />
-        <line x1="590" y1="175" x2="706" y2="192" stroke="#A8A0C8" strokeOpacity="0.6" strokeWidth="0.9" strokeDasharray="2 4" />
+          <rect x="38" y="10" width="32" height="11" rx="1" fill="#1D2025" stroke="#8B9DB4" strokeWidth="1.1" />
+          <line x1="48" y1="10" x2="48" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
+          <line x1="58" y1="10" x2="58" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
 
-        {/* Telemetry Node 1: Input Probe */}
-        <g transform="translate(275, 355)">
+          {/* Main bus & directional scanner dish */}
+          <rect x="12" y="6" width="22" height="19" rx="1.5" fill="#F2F2F3" stroke="#101114" strokeWidth="1.2" />
+          <rect x="16" y="10" width="14" height="5" fill="#101114" />
+          <path d="M16 25 L23 33 L30 25" stroke="#A8A0C8" strokeWidth="1.4" fill="#24272D" />
+          <circle cx="23" cy="34" r="2.2" fill="#A8A0C8" />
+        </motion.g>
+
+        {/* Connected Waypoint Telemetry Trace */}
+        <line x1="460" y1="418" x2="588" y2="290" stroke="#747982" strokeWidth="0.9" strokeDasharray="2 4" />
+        <line x1="588" y1="290" x2="695" y2="236" stroke="#A8A0C8" strokeOpacity="0.45" strokeWidth="0.9" strokeDasharray="2 4" />
+        <line x1="695" y1="236" x2="795" y2="252" stroke="#A8A0C8" strokeOpacity="0.55" strokeWidth="0.9" strokeDasharray="2 4" />
+
+        {/* Node 1: Local Rules */}
+        <g transform="translate(460, 418)">
           <circle cx="0" cy="0" r="14" stroke="#747982" strokeWidth="0.8" strokeDasharray="2 3" />
-          <circle cx="0" cy="0" r="4" fill="#F2F2F3" />
-          <text x="16" y="-8" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
+          <circle cx="0" cy="0" r="3.8" fill="#F2F2F3" />
+          <text x="18" y="-5" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
             01 // LOCAL PARSER
           </text>
-          <text x="16" y="6" fill="#747982" fontSize="9" fontFamily="IBM Plex Mono, monospace">
+          <text x="18" y="8" fill="#A3A6AD" fontSize="9" fontFamily="IBM Plex Mono, monospace">
             IN-BROWSER RULES
           </text>
         </g>
 
-        {/* Telemetry Node 2: Evidence */}
-        <g transform="translate(465, 215)">
-          <circle cx="0" cy="0" r="5" fill="#1D2025" stroke="#F2F2F3" strokeWidth="1.5" />
-          <line x1="-18" y1="0" x2="-92" y2="0" stroke="#343840" strokeWidth="1" />
-          <text x="-200" y="-4" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
-            02 // SIGNAL MATRIX
+        {/* Node 2: Signal Matrix */}
+        <g transform="translate(588, 290)">
+          <circle cx="0" cy="0" r="5" fill="#1D2025" stroke="#F2F2F3" strokeWidth="1.4" />
+          <text x="-118" y="-8" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
+            02 // SIGNALS
           </text>
-          <text x="-200" y="9" fill="#A3A6AD" fontSize="9" fontFamily="IBM Plex Mono, monospace">
-            HASHES &amp; HEADERS
+          <text x="-118" y="5" fill="#A3A6AD" fontSize="9" fontFamily="IBM Plex Mono, monospace">
+            HASHES &amp; TOKENS
           </text>
         </g>
 
-        {/* Telemetry Node 3: Reputation */}
-        <g transform="translate(590, 175)">
-          <circle cx="0" cy="0" r="5" fill="#1D2025" stroke="#8B9DB4" strokeWidth="1.5" />
-          <text x="-38" y="-16" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
+        {/* Node 3: Reputation */}
+        <g transform="translate(695, 236)">
+          <circle cx="0" cy="0" r="5" fill="#1D2025" stroke="#8B9DB4" strokeWidth="1.4" />
+          <text x="-38" y="-18" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
             03 // VIRUSTOTAL
           </text>
-          <text x="-38" y="-4" fill="#8B9DB4" fontSize="9" fontFamily="IBM Plex Mono, monospace">
-            EXTERNAL CHECK
+          <text x="-38" y="-5" fill="#8B9DB4" fontSize="9" fontFamily="IBM Plex Mono, monospace">
+            REPUTATION CHECK
           </text>
         </g>
 
-        {/* Telemetry Node 4: Risk + ShieldAI */}
-        <g transform="translate(706, 192)">
-          <circle cx="0" cy="0" r="7" fill="#A8A0C8" fillOpacity="0.25" stroke="#A8A0C8" strokeWidth="1.5" />
+        {/* Node 4: Risk Engine */}
+        <g transform="translate(795, 252)">
+          <circle cx="0" cy="0" r="7" fill="#A8A0C8" fillOpacity="0.22" stroke="#A8A0C8" strokeWidth="1.4" />
           <circle cx="0" cy="0" r="3" fill="#F2F2F3" />
-          <text x="16" y="-6" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="600">
+          <text x="16" y="-5" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="600">
             04 // RISK ENGINE
           </text>
           <text x="16" y="8" fill="#A8A0C8" fontSize="9" fontFamily="IBM Plex Mono, monospace">
-            WEIGHTED SCORING + AI
+            EVIDENCE + AI ASSIST
           </text>
         </g>
 
-        {/* Bottom Scale Legend */}
-        <text x="28" y="422" fill="#747982" fontSize="9" fontFamily="IBM Plex Mono, monospace">
-          LAYER: DETERMINISTIC + OPTIONAL GEMINI ASSIST
-        </text>
-        <text x="790" y="422" fill="#747982" fontSize="9" fontFamily="IBM Plex Mono, monospace">
-          ALTITUDE // VERIFIED TELEMETRY
-        </text>
+        {/* Soft Top & Bottom Boundary Fades into #101114 */}
+        <rect x="0" y="0" width="1120" height="140" fill="url(#reconEdgeFadeTop)" />
+        <rect x="0" y="430" width="1120" height="130" fill="url(#reconEdgeFadeBottom)" />
       </svg>
+    </div>
+  );
+};
+
+/**
+ * Independently animated orbital shield centerpiece for Capabilities Matrix.
+ * Keeps the central shield outline stable while rotating surrounding outer,
+ * inner, and dotted rings at staggered velocities + subtle scan pulse.
+ */
+export const CapabilitiesOrbitalCore: React.FC<{
+  children: React.ReactNode;
+  reducedMotion?: boolean;
+}> = ({ children, reducedMotion = false }) => {
+  const prefersReduced = useReducedMotion() || reducedMotion;
+
+  return (
+    <div className="relative z-10 w-64 h-64 sm:w-72 sm:h-72 rounded-full border border-[#343840] bg-[#101114] flex flex-col items-center justify-center text-center p-6 shadow-space-panel overflow-visible">
+      {/* Subtle Outward Scan Signal Propagation */}
+      {!prefersReduced && (
+        <motion.div
+          animate={{ scale: [0.72, 1.12], opacity: [0.34, 0] }}
+          transition={{ duration: 4.6, repeat: Infinity, ease: 'easeOut' }}
+          className="absolute inset-0 rounded-full border border-[#A8A0C8]/50 pointer-events-none"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Outer Orbital Ring — Slow Clockwise Rotation + Sweeping Nodes */}
+      <motion.svg
+        viewBox="0 0 288 288"
+        fill="none"
+        animate={prefersReduced ? undefined : { rotate: 360 }}
+        transition={{ duration: 46, repeat: Infinity, ease: 'linear' }}
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        aria-hidden="true"
+      >
+        <circle
+          cx="144"
+          cy="144"
+          r="138"
+          stroke="#A8A0C8"
+          strokeOpacity="0.32"
+          strokeWidth="1"
+          strokeDasharray="64 26 32 22"
+        />
+        <circle cx="144" cy="6" r="2.6" fill="#F2F2F3" fillOpacity="0.85" />
+        <circle cx="282" cy="144" r="2.2" fill="#A8A0C8" fillOpacity="0.8" />
+      </motion.svg>
+
+      {/* Middle Dotted Ring — Independent Medium Counter-Clockwise Drift */}
+      <motion.svg
+        viewBox="0 0 288 288"
+        fill="none"
+        animate={prefersReduced ? undefined : { rotate: -360 }}
+        transition={{ duration: 34, repeat: Infinity, ease: 'linear' }}
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        aria-hidden="true"
+      >
+        <circle
+          cx="144"
+          cy="144"
+          r="124"
+          stroke="#A8A0C8"
+          strokeOpacity="0.4"
+          strokeWidth="1.15"
+          strokeDasharray="3 7"
+        />
+        <motion.circle
+          cx="144"
+          cy="20"
+          r="2.4"
+          fill="#8B9DB4"
+          animate={prefersReduced ? undefined : { opacity: [0.35, 0.95, 0.35] }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+        />
+        <motion.circle
+          cx="20"
+          cy="144"
+          r="2.4"
+          fill="#A8A0C8"
+          animate={prefersReduced ? undefined : { opacity: [0.85, 0.3, 0.85] }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      </motion.svg>
+
+      {/* Inner Orbital Ring — Independent Gentle Clockwise Spin */}
+      <motion.svg
+        viewBox="0 0 288 288"
+        fill="none"
+        animate={prefersReduced ? undefined : { rotate: 360 }}
+        transition={{ duration: 24, repeat: Infinity, ease: 'linear' }}
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        aria-hidden="true"
+      >
+        <circle
+          cx="144"
+          cy="144"
+          r="109"
+          stroke="#343840"
+          strokeOpacity="0.95"
+          strokeWidth="1"
+          strokeDasharray="24 14"
+        />
+        <circle cx="144" cy="253" r="2" fill="#A8A0C8" fillOpacity="0.7" />
+      </motion.svg>
+
+      {/* Stationary Center Content with Gentle Breathing Emblem */}
+      <motion.div
+        animate={prefersReduced ? undefined : { scale: [1, 1.025, 1] }}
+        transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
+        className="relative z-10 flex flex-col items-center"
+      >
+        {children}
+      </motion.div>
     </div>
   );
 };

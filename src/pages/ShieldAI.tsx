@@ -10,12 +10,14 @@ import {
   ShieldAlert,
   X,
   Bot,
+  RotateCcw,
 } from 'lucide-react';
 import { useSecurity } from '../context/SecurityContext';
 import { aiService } from '../services/ai/aiService';
 import type { ChatMessage } from '../services/ai/aiTypes';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { MarkdownContent } from '../components/common/MarkdownContent';
 
 interface AssistantEntry {
   role: 'user' | 'model';
@@ -25,6 +27,7 @@ interface AssistantEntry {
   indicators?: string[];
   recommendations?: string[];
   immediateActions?: string[];
+  retryQuestion?: string;
 }
 
 const SECRET_LIKE_INPUT =
@@ -54,6 +57,7 @@ export const ShieldAI: React.FC = () => {
   const [isSending, setIsSending] = useState(false);
   const [privacyWarning, setPrivacyWarning] = useState<string | null>(null);
 
+  const sendingRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -61,9 +65,9 @@ export const ShieldAI: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isSending]);
 
-  const sendMessage = async (rawText: string) => {
+  const sendMessage = async (rawText: string, isRetry = false) => {
     const trimmed = rawText.trim();
-    if (!trimmed || isSending) return;
+    if (!trimmed || sendingRef.current) return;
 
     if (SECRET_LIKE_INPUT.test(trimmed)) {
       setPrivacyWarning(
@@ -72,21 +76,30 @@ export const ShieldAI: React.FC = () => {
       return;
     }
 
+    sendingRef.current = true;
     setPrivacyWarning(null);
-    setInput('');
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
+    if (!isRetry) {
+      setInput('');
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
     }
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', text: trimmed, timestamp: new Date().toISOString() },
-    ]);
+
+    const baseMessages = isRetry
+      ? messages
+      : [...messages, { role: 'user' as const, text: trimmed, timestamp: new Date().toISOString() }];
+    if (!isRetry) {
+      setMessages(baseMessages);
+    }
     setIsSending(true);
 
-    const historyPayload: ChatMessage[] = messages.slice(-8).map((m) => ({
-      role: m.role,
-      text: m.text,
-    }));
+    const historyPayload: ChatMessage[] = baseMessages
+      .filter((m) => !m.retryQuestion)
+      .slice(-8)
+      .map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
 
     try {
       const response = await aiService.askSecurityAssistant(
@@ -100,45 +113,54 @@ export const ShieldAI: React.FC = () => {
         }
       );
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'model',
-          text: response.answer,
-          timestamp: new Date().toISOString(),
-          source: response.source,
-          indicators: response.indicators,
-          recommendations: response.recommendations,
-          immediateActions: response.immediateActions,
-        },
-      ]);
+      setMessages((prev) => {
+        const cleaned = isRetry ? prev.filter((m) => !m.retryQuestion) : prev;
+        return [
+          ...cleaned,
+          {
+            role: 'model',
+            text: response.answer,
+            timestamp: new Date().toISOString(),
+            source: response.source,
+            indicators: response.indicators,
+            recommendations: response.recommendations,
+            immediateActions: response.immediateActions,
+            retryQuestion: response.available ? undefined : trimmed,
+          },
+        ];
+      });
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'model',
-          text: 'Unable to reach ShieldAI right now. All deterministic CyberShield analysis tools remain fully operational.',
-          timestamp: new Date().toISOString(),
-          source: 'fallback',
-        },
-      ]);
+      setMessages((prev) => {
+        const cleaned = isRetry ? prev.filter((m) => !m.retryQuestion) : prev;
+        return [
+          ...cleaned,
+          {
+            role: 'model',
+            text: 'ShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield’s security analysis tools remain operational.',
+            timestamp: new Date().toISOString(),
+            source: 'fallback',
+            retryQuestion: trimmed,
+          },
+        ];
+      });
     } finally {
+      sendingRef.current = false;
       setIsSending(false);
     }
   };
 
   const quickPrompts = selectedScanForAi
     ? [
-        `Explain the ${selectedScanForAi.riskLevel} result for "${selectedScanForAi.inputSummary}"`,
-        'What do the technical findings and evidence mean?',
-        'What precautions should I take based on this scan and its limitations?',
-      ]
+      `Explain the ${selectedScanForAi.riskLevel} result for "${selectedScanForAi.inputSummary}"`,
+      'What do the technical findings and evidence mean?',
+      'What precautions should I take based on this scan and its limitations?',
+    ]
     : [
-        'What is Punycode and why can it be risky in URLs?',
-        'Why does HTTPS not guarantee a website is safe?',
-        'How should I handle an unknown PDF with /OpenAction or /JS tokens?',
-        'What should I do if an API key is accidentally committed to Git?',
-      ];
+      'What is Punycode and why can it be risky in URLs?',
+      'Why does HTTPS not guarantee a website is safe?',
+      'How should I handle an unknown PDF with /OpenAction or /JS tokens?',
+      'What should I do if an API key is accidentally committed to Git?',
+    ];
 
   const eligibleScans = scans.filter(
     (s) => s.toolId !== 'secret-detector' && s.toolId !== 'password-checker'
@@ -147,9 +169,9 @@ export const ShieldAI: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-6 text-left">
       <ToolHeader
-        code="MOD_08 // GEMINI ASSIST LAYER"
+        code="SECURITY ASSISTANT // ADVISORY"
         title="ShieldAI Workspace"
-        subtitle="Powered by Google Gemini via secured Firebase Cloud Functions. Explains findings and terminology without fabricating telemetry or altering risk scores."
+        subtitle="AI-assisted security guidance via secured cloud functions. Explains findings and terminology without fabricating telemetry or altering risk scores."
         icon={<Bot className="h-5 w-5" />}
         rightSlot={
           <button
@@ -221,11 +243,10 @@ export const ShieldAI: React.FC = () => {
                       key={scan.id}
                       type="button"
                       onClick={() => setSelectedScanForAi(scan)}
-                      className={`w-full p-3 rounded border text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[#A8A0C8] bg-[#24272D]'
-                          : 'border-[#343840] bg-[#17191D] hover:bg-[#1D2025]'
-                      }`}
+                      className={`w-full p-3 rounded border text-left transition-colors cursor-pointer ${active
+                        ? 'border-[#A8A0C8] bg-[#24272D]'
+                        : 'border-[#343840] bg-[#17191D] hover:bg-[#1D2025]'
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-[#F2F2F3] truncate">{scan.toolName}</span>
@@ -280,11 +301,10 @@ export const ShieldAI: React.FC = () => {
                 <div key={idx} className={`flex ${isModel ? 'justify-start' : 'justify-end'}`}>
                   <div className={`flex items-start gap-2.5 max-w-[85%] ${isModel ? '' : 'flex-row-reverse'}`}>
                     <div
-                      className={`p-2 rounded shrink-0 border ${
-                        isModel
-                          ? 'bg-[#1D2025] border-[#343840] text-[#A8A0C8]'
-                          : 'bg-[#24272D] border-[#A8A0C8]/40 text-[#F2F2F3]'
-                      }`}
+                      className={`p-2 rounded shrink-0 border ${isModel
+                        ? 'bg-[#1D2025] border-[#343840] text-[#A8A0C8]'
+                        : 'bg-[#24272D] border-[#A8A0C8]/40 text-[#F2F2F3]'
+                        }`}
                     >
                       {isModel ? (
                         <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5" />
@@ -295,20 +315,32 @@ export const ShieldAI: React.FC = () => {
 
                     <div className="space-y-2 min-w-0">
                       <div
-                        className={`px-4 py-3 rounded text-sm leading-relaxed break-words ${
-                          isModel
-                            ? 'bg-[#1D2025] border border-[#343840] text-[#F2F2F3]'
-                            : 'bg-[#24272D] border border-[#A8A0C8]/40 text-[#F2F2F3]'
-                        }`}
+                        className={`px-4 py-3 rounded text-sm leading-relaxed break-words ${isModel
+                          ? 'bg-[#1D2025] border border-[#343840] text-[#F2F2F3]'
+                          : 'bg-[#24272D] border border-[#A8A0C8]/40 text-[#F2F2F3]'
+                          }`}
                       >
-                        <p className="whitespace-pre-line">{msg.text}</p>
+                        <MarkdownContent content={msg.text} />
                         <div className="flex items-center justify-between gap-3 mt-2 font-mono text-[10px] text-[#747982]">
                           <span>{formatTime(msg.timestamp)}</span>
-                          {isModel && msg.source && (
-                            <span className="uppercase">
-                              SOURCE: {msg.source === 'gemini' ? 'GOOGLE_GEMINI' : 'FALLBACK_RULE_ENGINE'}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-3">
+                            {isModel && msg.retryQuestion && (
+                              <button
+                                type="button"
+                                disabled={isSending}
+                                onClick={() => void sendMessage(msg.retryQuestion!, true)}
+                                className="inline-flex items-center gap-1 text-[#A8A0C8] hover:text-[#F2F2F3] disabled:opacity-50 cursor-pointer"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Retry</span>
+                              </button>
+                            )}
+                            {isModel && msg.source && (
+                              <span className="uppercase">
+                                {msg.source === 'gemini' ? 'ShieldAI' : 'Local Guidance'}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 

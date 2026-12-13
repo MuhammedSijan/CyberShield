@@ -23,15 +23,71 @@ interface ProxyExplanationOnlyResponse {
   aiExplanation: AiExplanationResult;
 }
 
+const CALLABLE_OPTIONS = { timeout: 25_000 };
+
+const PERMANENT_FUNCTION_ERROR_CODES = new Set([
+  'functions/unauthenticated',
+  'functions/permission-denied',
+  'functions/invalid-argument',
+  'functions/not-found',
+  'functions/failed-precondition',
+  'functions/unimplemented',
+  'functions/already-exists',
+]);
+
+export function isRetryableCallableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: unknown }).code || '').toLowerCase();
+  if (PERMANENT_FUNCTION_ERROR_CODES.has(code)) {
+    return false;
+  }
+  if (
+    code === 'functions/unavailable' ||
+    code === 'functions/deadline-exceeded' ||
+    code === 'functions/resource-exhausted' ||
+    code === 'functions/aborted' ||
+    code === 'functions/internal'
+  ) {
+    return true;
+  }
+  const msg = String((err as { message?: unknown }).message || '').toLowerCase();
+  return msg.includes('network') || msg.includes('timeout') || msg.includes('failed to fetch');
+}
+
+export async function callWithBoundedRetry<TReq, TRes>(
+  fn: (data: TReq) => Promise<{ data: TRes }>,
+  payload: TReq,
+  maxRetries = 2,
+  baseDelayMs = 500
+): Promise<{ data: TRes }> {
+  let attempt = 0;
+  let delay = baseDelayMs;
+
+  while (true) {
+    try {
+      return await fn(payload);
+    } catch (err) {
+      if (!isRetryableCallableError(err) || attempt >= maxRetries) {
+        throw err;
+      }
+      if (delay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+      delay *= 2;
+      attempt += 1;
+    }
+  }
+}
+
 const urlProxy = httpsCallable<
   { url: string; localSummary: { riskLevel: string; riskScore: number; findingTitles: string[] } },
   ProxyWithVtResponse
->(functions, 'analyzeUrlProxy');
+>(functions, 'analyzeUrlProxy', CALLABLE_OPTIONS);
 
 const qrProxy = httpsCallable<
   { content: string; localSummary: { riskLevel: string; findingTitles: string[] } },
   ProxyWithVtResponse
->(functions, 'analyzeQrProxy');
+>(functions, 'analyzeQrProxy', CALLABLE_OPTIONS);
 
 const fileProxy = httpsCallable<
   {
@@ -43,12 +99,12 @@ const fileProxy = httpsCallable<
     localSummary: { riskLevel: string; findingTitles: string[] };
   },
   ProxyWithVtResponse
->(functions, 'analyzeFileProxy');
+>(functions, 'analyzeFileProxy', CALLABLE_OPTIONS);
 
 const phishingProxy = httpsCallable<
   { text: string; localSummary: { riskLevel: string; riskScore: number; findingTitles: string[] } },
   ProxyExplanationOnlyResponse
->(functions, 'analyzePhishingProxy');
+>(functions, 'analyzePhishingProxy', CALLABLE_OPTIONS);
 
 const passwordProxy = httpsCallable<
   {
@@ -64,7 +120,7 @@ const passwordProxy = httpsCallable<
     noCommonWords: boolean;
   },
   ProxyExplanationOnlyResponse
->(functions, 'explainPasswordProxy');
+>(functions, 'explainPasswordProxy', CALLABLE_OPTIONS);
 
 const advisoryProxy = httpsCallable<
   {
@@ -85,7 +141,7 @@ const advisoryProxy = httpsCallable<
     source: 'gemini' | 'fallback';
     timestamp: string;
   }
->(functions, 'securityAdvisoryProxy');
+>(functions, 'securityAdvisoryProxy', CALLABLE_OPTIONS);
 
 const assistantProxy = httpsCallable<
   {
@@ -107,7 +163,7 @@ const assistantProxy = httpsCallable<
     };
   },
   ShieldAssistantResult
->(functions, 'shieldAssistantProxy');
+>(functions, 'shieldAssistantProxy', CALLABLE_OPTIONS);
 
 function mapVtToExternalInfo(vt: VtBackendResult): ExternalVerificationInfo {
   return {
@@ -144,7 +200,7 @@ function buildFallbackExplanation(audit: SecurityAuditResult, note?: string): Ai
 
 export const aiService = {
   /**
-   * Runs VirusTotal reputation lookup and Gemini explanation via Cloud Function,
+   * Runs VirusTotal reputation lookup and AI explanation via Cloud Function,
    * then deterministically merges VT results into the local URL audit.
    */
   enrichUrlAudit: async (
@@ -152,14 +208,14 @@ export const aiService = {
     localAudit: SecurityAuditResult
   ): Promise<{ audit: SecurityAuditResult; aiExplanation: AiExplanationResult }> => {
     try {
-      const response = await urlProxy({
+      const response = await callWithBoundedRetry(urlProxy, {
         url,
         localSummary: {
           riskLevel: localAudit.riskLevel,
           riskScore: localAudit.riskScore,
           findingTitles: localAudit.findings.map((f) => f.title),
         },
-      });
+      }, 1);
       if (response?.data?.vtResult) {
         const merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
         return {
@@ -174,19 +230,19 @@ export const aiService = {
     const unavailableAudit = mergeExternalVerification(localAudit, {
       provider: 'VirusTotal',
       status: 'unavailable',
-      summary: 'VirusTotal lookup unavailable (backend function unreachable or not deployed).',
+      summary: 'External reputation lookup unavailable (service unreachable).',
     });
     return {
       audit: unavailableAudit,
       aiExplanation: buildFallbackExplanation(
         unavailableAudit,
-        'External VirusTotal & Gemini services were unreachable; showing local deterministic results.'
+        'External reputation and ShieldAI explanation services are temporarily unavailable; showing local deterministic results.'
       ),
     };
   },
 
   /**
-   * Runs VirusTotal lookup for URL QR payloads and Gemini explanation via Cloud Function.
+   * Runs VirusTotal lookup for URL QR payloads and AI explanation via Cloud Function.
    */
   enrichQrAudit: async (
     content: string,
@@ -202,13 +258,13 @@ export const aiService = {
 
     const targetUrl = String(localAudit.rawDetails?.normalizedUrl || content);
     try {
-      const response = await qrProxy({
+      const response = await callWithBoundedRetry(qrProxy, {
         content: targetUrl,
         localSummary: {
           riskLevel: localAudit.riskLevel,
           findingTitles: localAudit.findings.map((f) => f.title),
         },
-      });
+      }, 1);
       if (response?.data?.vtResult) {
         const merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
         return {
@@ -223,32 +279,32 @@ export const aiService = {
     const unavailableAudit = mergeExternalVerification(localAudit, {
       provider: 'VirusTotal',
       status: 'unavailable',
-      summary: 'VirusTotal URL check unavailable (backend unreachable).',
+      summary: 'External URL reputation lookup unavailable.',
     });
     return {
       audit: unavailableAudit,
       aiExplanation: buildFallbackExplanation(
         unavailableAudit,
-        'External VirusTotal lookup was unreachable; showing local QR & URL analysis.'
+        'External reputation lookup is temporarily unavailable; showing local QR & URL analysis.'
       ),
     };
   },
 
   /**
-   * Runs VirusTotal SHA-256 hash lookup (never uploading raw file bytes) and Gemini explanation.
+   * Runs VirusTotal SHA-256 hash lookup (never uploading raw file bytes) and AI explanation.
    */
   enrichFileAudit: async (
     metadata: { name: string; extension: string; mimeType: string; size: number; hash: string },
     localAudit: SecurityAuditResult
   ): Promise<{ audit: SecurityAuditResult; aiExplanation: AiExplanationResult }> => {
     try {
-      const response = await fileProxy({
+      const response = await callWithBoundedRetry(fileProxy, {
         ...metadata,
         localSummary: {
           riskLevel: localAudit.riskLevel,
           findingTitles: localAudit.findings.map((f) => f.title),
         },
-      });
+      }, 1);
       if (response?.data?.vtResult) {
         const merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
         return {
@@ -263,33 +319,33 @@ export const aiService = {
     const unavailableAudit = mergeExternalVerification(localAudit, {
       provider: 'VirusTotal',
       status: 'unavailable',
-      summary: 'VirusTotal SHA-256 hash lookup unavailable (backend unreachable).',
+      summary: 'External SHA-256 hash reputation lookup unavailable.',
     });
     return {
       audit: unavailableAudit,
       aiExplanation: buildFallbackExplanation(
         unavailableAudit,
-        'External hash reputation lookup was unreachable; showing local static file analysis.'
+        'External hash reputation lookup is temporarily unavailable; showing local static file analysis.'
       ),
     };
   },
 
   /**
-   * Requests contextual Gemini explanation for phishing analysis without altering deterministic risk score.
+   * Requests contextual AI explanation for phishing analysis without altering deterministic risk score.
    */
   explainPhishingAudit: async (
     text: string,
     localAudit: SecurityAuditResult
   ): Promise<AiExplanationResult> => {
     try {
-      const response = await phishingProxy({
+      const response = await callWithBoundedRetry(phishingProxy, {
         text: text.slice(0, 8000),
         localSummary: {
           riskLevel: localAudit.riskLevel,
           riskScore: localAudit.riskScore,
           findingTitles: localAudit.findings.map((f) => f.title),
         },
-      });
+      }, 1);
       if (response?.data?.aiExplanation) {
         return response.data.aiExplanation;
       }
@@ -300,12 +356,12 @@ export const aiService = {
   },
 
   /**
-   * Requests Gemini explanation using strictly non-sensitive password metadata (never raw password).
+   * Requests AI explanation using strictly non-sensitive password metadata (never raw password).
    */
   explainPasswordMetadata: async (localAudit: SecurityAuditResult): Promise<AiExplanationResult> => {
     const raw = (localAudit.rawDetails || {}) as Record<string, unknown>;
     try {
-      const response = await passwordProxy({
+      const response = await callWithBoundedRetry(passwordProxy, {
         length: Number(raw.length || 0),
         entropyBits: Number(raw.entropyBits || 0),
         hasUppercase: Boolean(raw.hasUppercase),
@@ -316,7 +372,7 @@ export const aiService = {
         riskLevel: localAudit.riskLevel,
         noRepeats: !raw.hasRepetitivePattern,
         noCommonWords: !raw.isCommonWord,
-      });
+      }, 1);
       if (response?.data?.aiExplanation) {
         return response.data.aiExplanation;
       }
@@ -332,7 +388,7 @@ export const aiService = {
     }
 
     try {
-      const response = await advisoryProxy({
+      const response = await callWithBoundedRetry(advisoryProxy, {
         scans: scans.slice(0, 15).map((s) => ({
           toolName: s.toolName,
           inputSummary: s.inputSummary,
@@ -340,7 +396,7 @@ export const aiService = {
           riskScore: s.riskScore,
           timestamp: s.timestamp,
         })),
-      });
+      }, 1);
       if (response?.data) {
         return {
           summary: response.data.summary,
@@ -366,7 +422,7 @@ export const aiService = {
     scanStats: { totalScans: number; highRiskCount: number; suspiciousCount: number }
   ): Promise<ShieldAssistantResult> => {
     try {
-      const response = await assistantProxy({
+      const response = await callWithBoundedRetry(assistantProxy, {
         question,
         chatHistory,
         selectedScan: selectedScan
@@ -390,21 +446,21 @@ export const aiService = {
         return response.data;
       }
     } catch (err) {
-      console.warn('ShieldAI assistant backend unavailable; using local fallback.', err);
+      console.warn('ShieldAI service unavailable; using local guidance.', err);
     }
 
     if (selectedScan) {
       return {
         available: false,
         source: 'fallback',
-        answer: `**Local Deterministic Analysis Summary — ${selectedScan.toolName}**\n\n- **Target:** \`${selectedScan.inputSummary}\`\n- **Risk Assessment:** ${selectedScan.riskLevel} (${selectedScan.riskScore}/100)\n- **External Verification:** ${selectedScan.externalVerificationStatus || 'Local analysis'}\n\n${
+        answer: `**Local Analysis Summary — ${selectedScan.toolName}**\n\n- **Target:** \`${selectedScan.inputSummary}\`\n- **Risk Assessment:** ${selectedScan.riskLevel} (${selectedScan.riskScore}/100)\n- **External Verification:** ${selectedScan.externalVerificationStatus || 'Local analysis'}\n\n${
           selectedScan.findings.length > 0
             ? `**Key Findings:**\n${selectedScan.findings
                 .slice(0, 5)
                 .map((f) => `- **[${f.severity.toUpperCase()}] ${f.title}:** ${f.description}`)
                 .join('\n')}`
             : 'No risk indicators were flagged during this scan.'
-        }\n\n*(Live Gemini AI is currently unreachable; displaying verified deterministic findings.)*`,
+        }\n\nShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational.`,
         indicators: selectedScan.findings.slice(0, 4).map((f) => f.title),
         recommendations: selectedScan.recommendedActions.slice(0, 3),
         immediateActions: [],
@@ -414,11 +470,11 @@ export const aiService = {
     return {
       available: false,
       source: 'fallback',
-      answer: `Live Gemini AI is currently unreachable from this environment (ensure Firebase Cloud Functions are deployed or running via the local emulator with \`GEMINI_API_KEY\` configured).\n\nAll deterministic CyberShield security tools continue operating normally offline/locally. Select any scan from **Security Reports** to inspect its deterministic findings and evidence.`,
-      indicators: ['Gemini backend unavailable'],
+      answer: `ShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational. You can inspect URLs, messages, QR codes, files, passwords, and API secrets directly, or open **Security Reports** to review saved evidence.`,
+      indicators: ['ShieldAI temporarily unavailable'],
       recommendations: [
-        'Run URL, phishing, QR, file, password, or secret checks directly in the Security Hub.',
-        'Check Security Reports to inspect evidence and limitations for completed scans.',
+        'Try asking ShieldAI again shortly.',
+        'Use Security Hub modules directly—all deterministic inspections operate locally without AI.',
       ],
       immediateActions: [],
     };

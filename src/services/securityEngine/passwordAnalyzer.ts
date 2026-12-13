@@ -90,7 +90,7 @@ export function analyzePasswordHealth(rawPassword: string): SecurityAuditResult 
   const findings: SecurityFinding[] = [];
   const limitations: string[] = [
     'Password strength, guessability, and entropy calculations execute 100% locally in browser memory.',
-    'Raw passwords are NEVER sent to Gemini AI, external APIs, or stored in Firestore scan history.',
+    'Raw passwords are NEVER sent to AI services, external APIs, or stored in Firestore scan history.',
     'Local checking does not query live third-party credential breach databases.',
   ];
 

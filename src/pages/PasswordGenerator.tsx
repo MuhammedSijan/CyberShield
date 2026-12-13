@@ -112,11 +112,10 @@ export const PasswordGenerator: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleCopy(0, primary.value)}
-                className={`h-12 px-5 rounded border text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
-                  primary.copied
-                    ? 'bg-[#78B69A]/15 border-[#78B69A] text-[#78B69A]'
-                    : 'bg-[#1D2025] border-[#343840] hover:bg-[#24272D] text-[#F2F2F3]'
-                }`}
+                className={`h-12 px-5 rounded border text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${primary.copied
+                  ? 'bg-[#78B69A]/15 border-[#78B69A] text-[#78B69A]'
+                  : 'bg-[#1D2025] border-[#343840] hover:bg-[#24272D] text-[#F2F2F3]'
+                  }`}
               >
                 {primary.copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 <span>{primary.copied ? 'Copied' : 'Copy'}</span>
@@ -221,11 +220,10 @@ export const PasswordGenerator: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleCopy(realIdx, item.value)}
-                    className={`h-9 px-3.5 rounded border text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
-                      item.copied
-                        ? 'bg-[#78B69A]/15 border-[#78B69A] text-[#78B69A]'
-                        : 'border-[#343840] bg-[#1D2025] hover:bg-[#24272D] text-[#F2F2F3]'
-                    }`}
+                    className={`h-9 px-3.5 rounded border text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${item.copied
+                      ? 'bg-[#78B69A]/15 border-[#78B69A] text-[#78B69A]'
+                      : 'border-[#343840] bg-[#1D2025] hover:bg-[#24272D] text-[#F2F2F3]'
+                      }`}
                   >
                     {item.copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     <span>{item.copied ? 'Copied' : 'Copy'}</span>
@@ -236,7 +234,7 @@ export const PasswordGenerator: React.FC = () => {
           </div>
 
           <div className="p-3.5 rounded bg-[#101114] border border-[#343840] text-xs text-[#747982]">
-            Generated credentials exist only in local browser memory and are never saved in scan history or sent to Gemini.
+            Generated credentials exist only in local browser memory and are never saved in scan history or sent to AI services.
           </div>
         </div>
       </div>

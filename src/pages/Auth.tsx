@@ -251,7 +251,7 @@ export const Auth: React.FC = () => {
             Enter Your Orbital Security Workspace.
           </h2>
           <p className="text-sm sm:text-base text-[#A3A6AD] leading-relaxed">
-            Inspect links, phishing messages, QR codes, files, passwords, and API secrets through evidence-based telemetry and optional Gemini assistance.
+            Inspect links, phishing messages, QR codes, files, passwords, and API secrets through evidence-based telemetry and optional AI guidance.
           </p>
 
           <div className="space-y-3 pt-2 border-t border-[#343840] text-sm text-[#F2F2F3]">
@@ -294,22 +294,20 @@ export const Auth: React.FC = () => {
               <button
                 type="button"
                 onClick={() => switchMode('login')}
-                className={`py-2 text-sm font-semibold rounded-sm transition-all cursor-pointer ${
-                  mode === 'login'
-                    ? 'bg-[#24272D] text-[#F2F2F3] border border-[#A8A0C8]/40'
-                    : 'text-[#747982] hover:text-[#F2F2F3]'
-                }`}
+                className={`py-2 text-sm font-semibold rounded-sm transition-all cursor-pointer ${mode === 'login'
+                  ? 'bg-[#24272D] text-[#F2F2F3] border border-[#A8A0C8]/40'
+                  : 'text-[#747982] hover:text-[#F2F2F3]'
+                  }`}
               >
                 Sign In
               </button>
               <button
                 type="button"
                 onClick={() => switchMode('signup')}
-                className={`py-2 text-sm font-semibold rounded-sm transition-all cursor-pointer ${
-                  mode === 'signup'
-                    ? 'bg-[#24272D] text-[#F2F2F3] border border-[#A8A0C8]/40'
-                    : 'text-[#747982] hover:text-[#F2F2F3]'
-                }`}
+                className={`py-2 text-sm font-semibold rounded-sm transition-all cursor-pointer ${mode === 'signup'
+                  ? 'bg-[#24272D] text-[#F2F2F3] border border-[#A8A0C8]/40'
+                  : 'text-[#747982] hover:text-[#F2F2F3]'
+                  }`}
               >
                 Create Account
               </button>

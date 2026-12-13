@@ -10,8 +10,28 @@ export interface AiExplanationPayload {
   timestamp: string;
 }
 
+const DEFAULT_MODEL = "gemini-2.5-flash";
+
+export function getConfiguredAiModel(): string {
+  const configured = process.env.GEMINI_MODEL?.trim();
+  return configured || DEFAULT_MODEL;
+}
+
+class AiProviderError extends Error {
+  readonly status?: number;
+  readonly retryable: boolean;
+
+  constructor(message: string, retryable: boolean, status?: number) {
+    super(message);
+    this.name = "AiProviderError";
+    this.retryable = retryable;
+    this.status = status;
+  }
+}
+
 /**
- * Safely parses JSON returned by Gemini, stripping accidental markdown fences if present.
+ * Safely parses JSON returned by the AI model, stripping accidental markdown fences
+ * or surrounding explanatory prose if present.
  */
 export function parseGeminiJson<T>(rawText: string): T {
   const cleaned = rawText
@@ -20,7 +40,17 @@ export function parseGeminiJson<T>(rawText: string): T {
     .replace(/^```\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  return JSON.parse(cleaned) as T;
+
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const startIdx = cleaned.indexOf("{");
+    const endIdx = cleaned.lastIndexOf("}");
+    if (startIdx >= 0 && endIdx > startIdx) {
+      return JSON.parse(cleaned.slice(startIdx, endIdx + 1)) as T;
+    }
+    throw new Error("Unable to parse structured JSON from AI response.");
+  }
 }
 
 export async function callGeminiAI(
@@ -28,13 +58,24 @@ export async function callGeminiAI(
   systemInstruction?: string,
   forceJson = true
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    logger.error("GEMINI_API_KEY is not configured on the server.");
-    throw new Error("Gemini AI API key not configured on server.");
+    logger.error("Backend AI API key secret is not configured.");
+    throw new AiProviderError("AI service secret not configured on server.", false);
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  const model = getConfiguredAiModel();
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.2,
+    maxOutputTokens: 2048,
+    ...(forceJson ? { responseMimeType: "application/json" } : {}),
+  };
+
+  if (model.includes("2.5")) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
 
   const requestBody: Record<string, unknown> = {
     contents: [
@@ -42,11 +83,7 @@ export async function callGeminiAI(
         parts: [{ text: prompt }],
       },
     ],
-    generationConfig: {
-      temperature: 0.2,
-      maxOutputTokens: 2048,
-      ...(forceJson ? { responseMimeType: "application/json" } : {}),
-    },
+    generationConfig,
   };
 
   if (systemInstruction) {
@@ -55,13 +92,15 @@ export async function callGeminiAI(
     };
   }
 
-  let retries = 1;
-  let delay = 800;
+  const maxRetries = 2;
+  let attempt = 0;
+  let delayMs = 700;
 
-  while (retries >= 0) {
+  while (attempt <= maxRetries) {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 14_000);
+      timeoutId = setTimeout(() => controller.abort(), 18_000);
 
       const response = await fetch(endpoint, {
         method: "POST",
@@ -73,42 +112,58 @@ export async function callGeminiAI(
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        const errText = await response.text();
-        logger.error(`Gemini API returned error ${response.status}: ${errText}`);
+        const errBody = await response.text().catch(() => "");
+        const safeSnippet = errBody.slice(0, 240).replace(/key=[^&\s"]+/gi, "key=[REDACTED]");
+        logger.error(`AI provider error status=${response.status} model=${model}: ${safeSnippet}`);
 
-        if ((response.status === 429 || response.status >= 500) && retries > 0) {
-          retries--;
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          delay *= 2;
-          continue;
-        }
-        throw new Error(`Gemini API returned status ${response.status}`);
+        const isTransient = response.status === 429 || response.status >= 500;
+        throw new AiProviderError(
+          `AI provider returned status ${response.status}`,
+          isTransient,
+          response.status
+        );
       }
 
       const json = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+        }>;
       };
-      const textResponse = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const textResponse = parts
+        .filter((part) => !part.thought && typeof part.text === "string")
+        .map((part) => part.text || "")
+        .join("")
+        .trim();
+
       if (!textResponse) {
-        throw new Error("Empty content parts in Gemini response");
+        throw new AiProviderError("Empty response content from AI provider.", true);
       }
 
       return textResponse;
     } catch (err: unknown) {
-      if (err instanceof Error && err.name === "AbortError") {
-        logger.error("Gemini API call timed out.");
-        throw new Error("AI intelligence request timed out.");
+      if (timeoutId) clearTimeout(timeoutId);
+
+      const isTimeout = err instanceof Error && err.name === "AbortError";
+      const isRetryable =
+        isTimeout ||
+        (err instanceof AiProviderError ? err.retryable : true);
+
+      if (isTimeout) {
+        logger.warn(`AI provider call timed out (attempt ${attempt + 1}/${maxRetries + 1}).`);
       }
 
-      if (retries > 0) {
-        retries--;
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        delay *= 2;
-        continue;
+      if (!isRetryable || attempt >= maxRetries) {
+        throw err instanceof Error ? err : new Error("AI provider call failed");
       }
-      throw err;
+
+      const jitter = Math.floor(Math.random() * 200);
+      await new Promise((resolve) => setTimeout(resolve, delayMs + jitter));
+      delayMs *= 2;
+      attempt += 1;
     }
   }
 
-  throw new Error("Failed to contact Gemini AI engine");
+  throw new Error("Failed to contact AI service");
 }

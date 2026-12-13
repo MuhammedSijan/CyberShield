@@ -13,11 +13,13 @@ import {
   User as UserIcon,
   FileBarChart2,
   Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import { useSecurity } from '../../context/SecurityContext';
 import { aiService } from '../../services/ai/aiService';
 import type { ChatMessage } from '../../services/ai/aiTypes';
 import { CyberShieldLogo } from './CyberShieldLogo';
+import { MarkdownContent } from './MarkdownContent';
 
 interface FloatingEntry {
   role: 'user' | 'model';
@@ -26,6 +28,7 @@ interface FloatingEntry {
   source?: 'gemini' | 'fallback';
   recommendations?: string[];
   immediateActions?: string[];
+  retryQuestion?: string;
 }
 
 const SECRET_LIKE_INPUT =
@@ -34,23 +37,6 @@ const SECRET_LIKE_INPUT =
 function formatTime(iso?: string): string {
   const d = iso ? new Date(iso) : new Date();
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-function renderFormattedText(text: string): React.ReactNode {
-  const segments = text.split(/(`[^`]+`)/g);
-  return segments.map((seg, i) => {
-    if (seg.startsWith('`') && seg.endsWith('`') && seg.length > 2) {
-      return (
-        <code
-          key={i}
-          className="font-mono text-xs px-1.5 py-0.5 rounded bg-[#101114] border border-[#343840] text-[#A8A0C8] break-all"
-        >
-          {seg.slice(1, -1)}
-        </code>
-      );
-    }
-    return <React.Fragment key={i}>{seg}</React.Fragment>;
-  });
 }
 
 export const FloatingShieldAI: React.FC = () => {
@@ -68,14 +54,17 @@ export const FloatingShieldAI: React.FC = () => {
   const [messages, setMessages] = useState<FloatingEntry[]>(() => [
     {
       role: 'model',
-      text: 'ShieldAI online. Ask about security concepts or why a scan was flagged—explanations reference your active report without overriding CyberShield’s deterministic risk engine.',
+      text: 'Ask about security concepts or why a scan was flagged—explanations reference your active report without overriding CyberShield’s deterministic risk engine.',
       timestamp: new Date().toISOString(),
     },
   ]);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [serviceHealth, setServiceHealth] = useState<'unknown' | 'available' | 'unavailable'>('unknown');
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
 
+  const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -102,9 +91,9 @@ export const FloatingShieldAI: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isAiDrawerOpen, setIsAiDrawerOpen]);
 
-  const sendMessage = async (rawText: string) => {
+  const sendMessage = async (rawText: string, isRetry = false) => {
     const trimmed = rawText.trim();
-    if (!trimmed || isSending) return;
+    if (!trimmed || sendingRef.current) return;
 
     if (SECRET_LIKE_INPUT.test(trimmed)) {
       setErrorBanner(
@@ -113,21 +102,32 @@ export const FloatingShieldAI: React.FC = () => {
       return;
     }
 
+    sendingRef.current = true;
     setErrorBanner(null);
-    setInput('');
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
+    setLastFailedQuestion(null);
+    if (!isRetry) {
+      setInput('');
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
     }
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', text: trimmed, timestamp: new Date().toISOString() },
-    ]);
+
+    const baseMessages = isRetry ? messages : [
+      ...messages,
+      { role: 'user' as const, text: trimmed, timestamp: new Date().toISOString() },
+    ];
+    if (!isRetry) {
+      setMessages(baseMessages);
+    }
     setIsSending(true);
 
-    const historyPayload: ChatMessage[] = messages.slice(-8).map((m) => ({
-      role: m.role,
-      text: m.text,
-    }));
+    const historyPayload: ChatMessage[] = baseMessages
+      .filter((m) => !m.retryQuestion)
+      .slice(-8)
+      .map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
 
     try {
       const response = await aiService.askSecurityAssistant(
@@ -141,22 +141,35 @@ export const FloatingShieldAI: React.FC = () => {
         }
       );
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'model',
-          text: response.answer,
-          timestamp: new Date().toISOString(),
-          source: response.source,
-          recommendations: response.recommendations,
-          immediateActions: response.immediateActions,
-        },
-      ]);
+      if (response.available && response.source === 'gemini') {
+        setServiceHealth('available');
+      } else {
+        setServiceHealth('unavailable');
+      }
+
+      setMessages((prev) => {
+        const cleaned = isRetry ? prev.filter((m) => !m.retryQuestion) : prev;
+        return [
+          ...cleaned,
+          {
+            role: 'model',
+            text: response.answer,
+            timestamp: new Date().toISOString(),
+            source: response.source,
+            recommendations: response.recommendations,
+            immediateActions: response.immediateActions,
+            retryQuestion: response.available ? undefined : trimmed,
+          },
+        ];
+      });
     } catch {
+      setServiceHealth('unavailable');
+      setLastFailedQuestion(trimmed);
       setErrorBanner(
-        'Could not reach the ShieldAI Gemini backend right now. All local security analyzers remain operational.'
+        'ShieldAI is temporarily unavailable. Please try again shortly. CyberShield’s security analysis tools remain operational.'
       );
     } finally {
+      sendingRef.current = false;
       setIsSending(false);
     }
   };
@@ -191,9 +204,8 @@ export const FloatingShieldAI: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.97 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            className={`w-[calc(100vw-2rem)] sm:w-[410px] bg-[#1D2025] border border-[#343840] rounded shadow-space-elevated overflow-hidden flex flex-col ${
-              isMinimized ? 'h-auto' : 'h-[min(560px,calc(100vh-7.5rem))]'
-            }`}
+            className={`w-[calc(100vw-2rem)] sm:w-[410px] bg-[#1D2025] border border-[#343840] rounded shadow-space-elevated overflow-hidden flex flex-col ${isMinimized ? 'h-auto' : 'h-[min(560px,calc(100vh-7.5rem))]'
+              }`}
           >
             {/* Solid Opaque Dark Header */}
             <div className="px-4 py-3 bg-[#17191D] border-b border-[#343840] flex items-center justify-between gap-2 shrink-0">
@@ -204,7 +216,7 @@ export const FloatingShieldAI: React.FC = () => {
                     ShieldAI Assistant
                   </h2>
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#A8A0C8] truncate">
-                    GEMINI_ASSIST // NON-AUTHORITATIVE
+                    SECURITY ASSISTANT // ADVISORY
                   </p>
                 </div>
               </div>
@@ -301,16 +313,14 @@ export const FloatingShieldAI: React.FC = () => {
                     return (
                       <div key={idx} className={`flex ${isModel ? 'justify-start' : 'justify-end'}`}>
                         <div
-                          className={`flex items-start gap-2.5 max-w-[88%] ${
-                            isModel ? '' : 'flex-row-reverse'
-                          }`}
+                          className={`flex items-start gap-2.5 max-w-[88%] ${isModel ? '' : 'flex-row-reverse'
+                            }`}
                         >
                           <div
-                            className={`p-1.5 rounded shrink-0 mt-0.5 border ${
-                              isModel
-                                ? 'bg-[#1D2025] border-[#343840] text-[#A8A0C8]'
-                                : 'bg-[#24272D] border-[#A8A0C8]/40 text-[#F2F2F3]'
-                            }`}
+                            className={`p-1.5 rounded shrink-0 mt-0.5 border ${isModel
+                              ? 'bg-[#1D2025] border-[#343840] text-[#A8A0C8]'
+                              : 'bg-[#24272D] border-[#A8A0C8]/40 text-[#F2F2F3]'
+                              }`}
                           >
                             {isModel ? (
                               <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5" />
@@ -321,20 +331,32 @@ export const FloatingShieldAI: React.FC = () => {
 
                           <div className="space-y-2 min-w-0">
                             <div
-                              className={`px-3.5 py-2.5 rounded text-sm leading-relaxed text-left break-words ${
-                                isModel
-                                  ? 'bg-[#1D2025] border border-[#343840] text-[#F2F2F3]'
-                                  : 'bg-[#24272D] border border-[#A8A0C8]/40 text-[#F2F2F3]'
-                              }`}
+                              className={`px-3.5 py-2.5 rounded text-sm leading-relaxed text-left break-words ${isModel
+                                ? 'bg-[#1D2025] border border-[#343840] text-[#F2F2F3]'
+                                : 'bg-[#24272D] border border-[#A8A0C8]/40 text-[#F2F2F3]'
+                                }`}
                             >
-                              <p className="whitespace-pre-line">{renderFormattedText(msg.text)}</p>
-                              <div className="flex items-center justify-between gap-3 mt-1.5 font-mono text-[10px] text-[#747982]">
+                              <MarkdownContent content={msg.text} />
+                              <div className="flex items-center justify-between gap-3 mt-2 font-mono text-[10px] text-[#747982]">
                                 <span>{formatTime(msg.timestamp)}</span>
-                                {isModel && msg.source && (
-                                  <span className="uppercase">
-                                    {msg.source === 'gemini' ? 'GEMINI_AI' : 'RULE_FALLBACK'}
-                                  </span>
-                                )}
+                                <div className="flex items-center gap-2.5">
+                                  {isModel && msg.retryQuestion && (
+                                    <button
+                                      type="button"
+                                      disabled={isSending}
+                                      onClick={() => void sendMessage(msg.retryQuestion!, true)}
+                                      className="inline-flex items-center gap-1 text-[#A8A0C8] hover:text-[#F2F2F3] disabled:opacity-50 cursor-pointer"
+                                    >
+                                      <RotateCcw className="h-3 w-3" />
+                                      <span>Retry</span>
+                                    </button>
+                                  )}
+                                  {isModel && msg.source && (
+                                    <span className="uppercase">
+                                      {msg.source === 'gemini' ? 'ShieldAI' : 'Local Guidance'}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
@@ -372,7 +394,7 @@ export const FloatingShieldAI: React.FC = () => {
                   {isSending && (
                     <div className="flex items-center gap-2 font-mono text-xs text-[#A3A6AD] px-1">
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-[#A8A0C8]" />
-                      <span>QUERYING TELEMETRY CONTEXT...</span>
+                      <span>CONSULTING SHIELDAI...</span>
                     </div>
                   )}
                   <div ref={endRef} />
@@ -394,7 +416,21 @@ export const FloatingShieldAI: React.FC = () => {
                 {errorBanner && (
                   <div className="mx-3 my-2 p-3 rounded bg-[#D97878]/12 border border-[#D97878]/45 text-xs text-[#F2F2F3] flex items-start gap-2 shrink-0 text-left">
                     <ShieldAlert className="h-4 w-4 text-[#D97878] shrink-0 mt-0.5" />
-                    <span className="flex-1">{errorBanner}</span>
+                    <div className="flex-1 space-y-1.5">
+                      <span>{errorBanner}</span>
+                      {lastFailedQuestion && (
+                        <div>
+                          <button
+                            type="button"
+                            disabled={isSending}
+                            onClick={() => void sendMessage(lastFailedQuestion, true)}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#A8A0C8] hover:text-[#F2F2F3] cursor-pointer"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> Retry request
+                          </button>
+                        </div>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => setErrorBanner(null)}
@@ -457,7 +493,15 @@ export const FloatingShieldAI: React.FC = () => {
       >
         <CyberShieldLogo size="sm" className="[&>div]:!h-6 [&>div]:!w-6" />
         <span className="font-display text-xs font-bold tracking-[0.12em] uppercase">ShieldAI</span>
-        <span className="h-2 w-2 rounded-full bg-[#A8A0C8]" aria-hidden="true" />
+        <span
+          className={`h-2 w-2 rounded-full ${serviceHealth === 'available'
+            ? 'bg-[#78B69A]'
+            : serviceHealth === 'unavailable'
+              ? 'bg-[#D9B16F]'
+              : 'bg-[#747982]'
+            }`}
+          aria-hidden="true"
+        />
       </motion.button>
     </div>
   );

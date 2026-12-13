@@ -19,7 +19,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   AlertTriangle,
-  ExternalLink,
+  Home,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
@@ -77,30 +77,26 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ collapsed = false, onNav
             title={collapsed ? item.name : undefined}
             aria-label={item.name}
             aria-current={active ? 'page' : undefined}
-            className={`group relative flex items-center ${
-              collapsed ? 'justify-center px-2.5' : 'justify-between px-3'
-            } py-2.5 rounded text-sm font-medium transition-colors border ${
-              active
+            className={`group relative flex items-center ${collapsed ? 'justify-center px-2.5' : 'justify-between px-3'
+              } py-2.5 rounded text-sm font-medium transition-colors border ${active
                 ? 'bg-[#24272D] text-[#F2F2F3] border-[#A8A0C8]/50 font-semibold'
                 : 'text-[#A3A6AD] hover:text-[#F2F2F3] hover:bg-[#1D2025] border-transparent'
-            }`}
+              }`}
           >
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <span
-                className={`shrink-0 ${
-                  active ? 'text-[#A8A0C8]' : 'text-[#747982] group-hover:text-[#F2F2F3]'
-                }`}
+                className={`shrink-0 ${active ? 'text-[#A8A0C8]' : 'text-[#747982] group-hover:text-[#F2F2F3]'
+                  }`}
               >
                 {item.icon}
               </span>
-              {!collapsed && <span className="truncate">{item.name}</span>}
+              {!collapsed && <span className="whitespace-nowrap">{item.name}</span>}
             </div>
 
             {!collapsed && (
               <span
-                className={`font-mono text-[10px] shrink-0 ${
-                  active ? 'text-[#A8A0C8]' : 'text-[#747982]'
-                }`}
+                className={`font-mono text-[10px] shrink-0 ${active ? 'text-[#A8A0C8]' : 'text-[#747982]'
+                  }`}
               >
                 {item.code}
               </span>
@@ -167,10 +163,10 @@ export const Navbar: React.FC<NavbarProps> = ({ sidebarCollapsed, onToggleSideba
     (location.pathname === '/shield-ai'
       ? 'ShieldAI Workspace'
       : location.pathname === '/profile'
-      ? 'Operator Profile'
-      : location.pathname === '/settings'
-      ? 'System Settings'
-      : 'CyberShield');
+        ? 'Operator Profile'
+        : location.pathname === '/settings'
+          ? 'System Settings'
+          : 'CyberShield');
 
   const displayName = guestMode
     ? 'Guest Analyst'
@@ -251,10 +247,11 @@ export const Navbar: React.FC<NavbarProps> = ({ sidebarCollapsed, onToggleSideba
           <div className="flex items-center gap-2.5">
             <Link
               to="/"
+              aria-label="Home"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs font-medium text-[#A3A6AD] hover:text-[#F2F2F3] transition-colors"
             >
-              <span>Public Site</span>
-              <ExternalLink className="h-3 w-3" />
+              <Home className="h-3.5 w-3.5" />
+              <span>Home</span>
             </Link>
 
             <div className="relative" ref={dropdownRef}>
@@ -281,9 +278,8 @@ export const Navbar: React.FC<NavbarProps> = ({ sidebarCollapsed, onToggleSideba
                   {displayName}
                 </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-[#747982] transition-transform ${
-                    menuOpen ? 'rotate-180 text-[#A8A0C8]' : ''
-                  }`}
+                  className={`h-3.5 w-3.5 text-[#747982] transition-transform ${menuOpen ? 'rotate-180 text-[#A8A0C8]' : ''
+                    }`}
                 />
               </button>
 
@@ -391,7 +387,7 @@ export const Navbar: React.FC<NavbarProps> = ({ sidebarCollapsed, onToggleSideba
                   onClick={() => setDrawerOpen(false)}
                   className="flex items-center gap-2.5 px-3 py-2 rounded text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] hover:bg-[#24272D]"
                 >
-                  <ExternalLink className="h-4 w-4 text-[#A8A0C8]" /> Public Overview
+                  <Home className="h-4 w-4 text-[#A8A0C8]" /> Home
                 </Link>
                 <Link
                   to="/profile"

@@ -58,7 +58,7 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const functions = getFunctions(app, 'us-central1');
 
-if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true') {
+if (import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true') {
   connectFunctionsEmulator(functions, '127.0.0.1', 5001);
   console.info('Connected Firebase Functions client to local emulator (127.0.0.1:5001)');
 }

@@ -1,10 +1,27 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.getConfiguredAiModel = getConfiguredAiModel;
 exports.parseGeminiJson = parseGeminiJson;
 exports.callGeminiAI = callGeminiAI;
 const firebase_functions_1 = require("firebase-functions");
+const DEFAULT_MODEL = "gemini-2.5-flash";
+function getConfiguredAiModel() {
+    const configured = process.env.GEMINI_MODEL?.trim();
+    return configured || DEFAULT_MODEL;
+}
+class AiProviderError extends Error {
+    status;
+    retryable;
+    constructor(message, retryable, status) {
+        super(message);
+        this.name = "AiProviderError";
+        this.retryable = retryable;
+        this.status = status;
+    }
+}
 /**
- * Safely parses JSON returned by Gemini, stripping accidental markdown fences if present.
+ * Safely parses JSON returned by the AI model, stripping accidental markdown fences
+ * or surrounding explanatory prose if present.
  */
 function parseGeminiJson(rawText) {
     const cleaned = rawText
@@ -13,38 +30,55 @@ function parseGeminiJson(rawText) {
         .replace(/^```\s*/i, "")
         .replace(/\s*```$/i, "")
         .trim();
-    return JSON.parse(cleaned);
+    try {
+        return JSON.parse(cleaned);
+    }
+    catch {
+        const startIdx = cleaned.indexOf("{");
+        const endIdx = cleaned.lastIndexOf("}");
+        if (startIdx >= 0 && endIdx > startIdx) {
+            return JSON.parse(cleaned.slice(startIdx, endIdx + 1));
+        }
+        throw new Error("Unable to parse structured JSON from AI response.");
+    }
 }
 async function callGeminiAI(prompt, systemInstruction, forceJson = true) {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
-        firebase_functions_1.logger.error("GEMINI_API_KEY is not configured on the server.");
-        throw new Error("Gemini AI API key not configured on server.");
+        firebase_functions_1.logger.error("Backend AI API key secret is not configured.");
+        throw new AiProviderError("AI service secret not configured on server.", false);
     }
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const model = getConfiguredAiModel();
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const generationConfig = {
+        temperature: 0.2,
+        maxOutputTokens: 2048,
+        ...(forceJson ? { responseMimeType: "application/json" } : {}),
+    };
+    if (model.includes("2.5")) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
     const requestBody = {
         contents: [
             {
                 parts: [{ text: prompt }],
             },
         ],
-        generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 2048,
-            ...(forceJson ? { responseMimeType: "application/json" } : {}),
-        },
+        generationConfig,
     };
     if (systemInstruction) {
         requestBody.systemInstruction = {
             parts: [{ text: systemInstruction }],
         };
     }
-    let retries = 1;
-    let delay = 800;
-    while (retries >= 0) {
+    const maxRetries = 2;
+    let attempt = 0;
+    let delayMs = 700;
+    while (attempt <= maxRetries) {
+        let timeoutId;
         try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 14_000);
+            timeoutId = setTimeout(() => controller.abort(), 18_000);
             const response = await fetch(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -53,37 +87,42 @@ async function callGeminiAI(prompt, systemInstruction, forceJson = true) {
             });
             clearTimeout(timeoutId);
             if (!response.ok) {
-                const errText = await response.text();
-                firebase_functions_1.logger.error(`Gemini API returned error ${response.status}: ${errText}`);
-                if ((response.status === 429 || response.status >= 500) && retries > 0) {
-                    retries--;
-                    await new Promise((resolve) => setTimeout(resolve, delay));
-                    delay *= 2;
-                    continue;
-                }
-                throw new Error(`Gemini API returned status ${response.status}`);
+                const errBody = await response.text().catch(() => "");
+                const safeSnippet = errBody.slice(0, 240).replace(/key=[^&\s"]+/gi, "key=[REDACTED]");
+                firebase_functions_1.logger.error(`AI provider error status=${response.status} model=${model}: ${safeSnippet}`);
+                const isTransient = response.status === 429 || response.status >= 500;
+                throw new AiProviderError(`AI provider returned status ${response.status}`, isTransient, response.status);
             }
             const json = (await response.json());
-            const textResponse = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+            const parts = json?.candidates?.[0]?.content?.parts || [];
+            const textResponse = parts
+                .filter((part) => !part.thought && typeof part.text === "string")
+                .map((part) => part.text || "")
+                .join("")
+                .trim();
             if (!textResponse) {
-                throw new Error("Empty content parts in Gemini response");
+                throw new AiProviderError("Empty response content from AI provider.", true);
             }
             return textResponse;
         }
         catch (err) {
-            if (err instanceof Error && err.name === "AbortError") {
-                firebase_functions_1.logger.error("Gemini API call timed out.");
-                throw new Error("AI intelligence request timed out.");
+            if (timeoutId)
+                clearTimeout(timeoutId);
+            const isTimeout = err instanceof Error && err.name === "AbortError";
+            const isRetryable = isTimeout ||
+                (err instanceof AiProviderError ? err.retryable : true);
+            if (isTimeout) {
+                firebase_functions_1.logger.warn(`AI provider call timed out (attempt ${attempt + 1}/${maxRetries + 1}).`);
             }
-            if (retries > 0) {
-                retries--;
-                await new Promise((resolve) => setTimeout(resolve, delay));
-                delay *= 2;
-                continue;
+            if (!isRetryable || attempt >= maxRetries) {
+                throw err instanceof Error ? err : new Error("AI provider call failed");
             }
-            throw err;
+            const jitter = Math.floor(Math.random() * 200);
+            await new Promise((resolve) => setTimeout(resolve, delayMs + jitter));
+            delayMs *= 2;
+            attempt += 1;
         }
     }
-    throw new Error("Failed to contact Gemini AI engine");
+    throw new Error("Failed to contact AI service");
 }
 //# sourceMappingURL=gemini.js.map

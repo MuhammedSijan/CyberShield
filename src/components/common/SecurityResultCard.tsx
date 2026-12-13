@@ -247,10 +247,10 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
             </span>
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8A0C8]">
               {aiLoading
-                ? 'SYNTHESIZING...'
+                ? 'ANALYZING...'
                 : aiExplanation?.source === 'gemini'
-                ? 'GEMINI_ASSIST'
-                : 'RULE_FALLBACK'}
+                  ? 'AI_ASSISTED_EXPLANATION'
+                  : 'LOCAL_GUIDANCE'}
             </span>
           </div>
           {aiLoading ? (

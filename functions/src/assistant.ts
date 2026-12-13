@@ -115,7 +115,7 @@ ${historyText ? `Recent Conversation:\n${historyText}\n\n` : ""}User Question: "
         immediateActions: Array.isArray(parsed.immediateActions) ? parsed.immediateActions.slice(0, 4).map(String) : [],
       };
     } catch (err) {
-      logger.warn("ShieldAI Gemini call failed; returning deterministic fallback.", err);
+      logger.warn("ShieldAI provider call failed; returning deterministic fallback.", err);
 
       const fallbackAnswer = selectedScan
         ? `**Deterministic Summary for ${selectedScan.toolName}:**\n\n- **Risk Assessment:** ${selectedScan.riskLevel} (${selectedScan.riskScore}/100)\n- **Target:** \`${selectedScan.inputSummary}\`\n- **External Status:** ${selectedScan.externalVerificationStatus || 'Local analysis'}\n\n${
@@ -125,18 +125,25 @@ ${historyText ? `Recent Conversation:\n${historyText}\n\n` : ""}User Question: "
                   .map((f) => `- **[${f.severity.toUpperCase()}] ${f.title}:** ${f.description}`)
                   .join('\n')}`
               : 'No threat indicators were triggered during local inspection.'
-          }\n\n*(Note: Live Gemini AI explanation is temporarily unavailable; showing verified local analysis details.)*`
-        : `ShieldAI's live Gemini connection is temporarily unavailable, so I cannot generate a custom AI answer right now.\n\nYou can continue running all deterministic security tools (URL Analyzer, Phishing Detector, QR Checker, File Analyzer, Password Checker/Generator, and API Key Detector) — all core risk assessments work without AI.`;
+          }\n\nShieldAI is temporarily unavailable. Please try again shortly. CyberShield's security analysis tools remain operational.`
+        : `ShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational.`;
 
       return {
         available: false,
         source: "fallback",
         answer: fallbackAnswer,
-        indicators: selectedScan ? selectedScan.findings.slice(0, 4).map((f) => f.title) : ["Gemini AI temporarily unavailable"],
-        recommendations: [
-          "Review the deterministic findings and limitations shown in the scan report.",
-          "Try asking ShieldAI again once backend connectivity or API secrets are verified.",
-        ],
+        indicators: selectedScan
+          ? selectedScan.findings.slice(0, 4).map((f) => f.title)
+          : ["ShieldAI temporarily unavailable"],
+        recommendations: selectedScan
+          ? [
+              "Review the deterministic findings and limitations shown in your scan report.",
+              "Try asking ShieldAI again shortly once service connectivity recovers.",
+            ]
+          : [
+              "Try asking ShieldAI again shortly.",
+              "Continue using URL Analyzer, Phishing Detector, QR Safety Checker, File Analyzer, Password tools, and Secret Detector.",
+            ],
         immediateActions: [],
       };
     }

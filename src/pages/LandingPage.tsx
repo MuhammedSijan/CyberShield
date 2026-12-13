@@ -19,19 +19,26 @@ import {
   Cpu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../hooks/useToast';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
+import { LandingAccountMenu } from '../components/common/LandingAccountMenu';
 import {
   PlanetaryHorizonVisual,
   OrbitalReconVisual,
+  CapabilitiesOrbitalCore,
   StarfieldLayer,
 } from '../components/space/SpaceEnvironment';
 
 const INTRO_SESSION_KEY = 'cs_space_intro_v3';
 
 export const LandingPage: React.FC = () => {
-  const { isAuthenticated, user, guestMode } = useAuth();
+  const { isAuthenticated, guestMode, logout } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
+  const appReducedMotion =
+    typeof window !== 'undefined' && localStorage.getItem('cfg_motion') === 'true';
+  const effectiveReducedMotion = Boolean(prefersReducedMotion || appReducedMotion);
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -44,7 +51,7 @@ export const LandingPage: React.FC = () => {
 
   useEffect(() => {
     if (!showIntro) return;
-    if (prefersReducedMotion) {
+    if (effectiveReducedMotion) {
       sessionStorage.setItem(INTRO_SESSION_KEY, 'true');
       setShowIntro(false);
       return;
@@ -60,7 +67,7 @@ export const LandingPage: React.FC = () => {
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);
     };
-  }, [showIntro, prefersReducedMotion]);
+  }, [showIntro, effectiveReducedMotion]);
 
   const handleOpenSecurityHub = () => {
     setMobileMenuOpen(false);
@@ -92,7 +99,7 @@ export const LandingPage: React.FC = () => {
       code: 'MOD // 02',
       name: 'Phishing & Scam Detector',
       path: '/phishing-detector',
-      tag: 'HEURISTICS + GEMINI',
+      tag: 'HEURISTICS + AI',
       desc: 'Flags credential lures, coercive urgency, impersonation claims, and extracted phishing links across SMS, email, and chat.',
       icon: <MessageSquare className="h-4 w-4 text-[#8B9DB4]" />,
     },
@@ -144,7 +151,7 @@ export const LandingPage: React.FC = () => {
       name: 'ShieldAI Assistant',
       path: '/shield-ai',
       tag: 'OPTIONAL EXPLANATION',
-      desc: 'Context-aware Gemini assistant available across the workspace to translate findings without overriding deterministic risk scores.',
+      desc: 'Context-aware AI assistant available across the workspace to translate findings without overriding deterministic risk scores.',
       icon: <Bot className="h-4 w-4 text-[#A8A0C8]" />,
     },
     {
@@ -274,17 +281,8 @@ export const LandingPage: React.FC = () => {
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
-            <Link
-              to="/auth"
-              className="hidden sm:inline-flex px-3.5 py-2 rounded text-xs sm:text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] hover:bg-[#1D2025] transition-colors"
-            >
-              {isAuthenticated
-                ? guestMode
-                  ? 'Guest Session'
-                  : user?.firstName || 'Account'
-                : 'Sign In'}
-            </Link>
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <LandingAccountMenu />
 
             <button
               type="button"
@@ -330,13 +328,63 @@ export const LandingPage: React.FC = () => {
                   {link.label}
                 </a>
               ))}
-              <Link
-                to="/auth"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2.5 rounded text-sm font-semibold text-[#A8A0C8] hover:bg-[#24272D]"
-              >
-                {isAuthenticated ? 'Account Active' : 'Sign In / Register'}
-              </Link>
+              {isAuthenticated && !guestMode ? (
+                <>
+                  <Link
+                    to="/profile"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2.5 rounded text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] hover:bg-[#24272D]"
+                  >
+                    Profile
+                  </Link>
+                  <Link
+                    to="/settings"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2.5 rounded text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] hover:bg-[#24272D]"
+                  >
+                    Settings
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMobileMenuOpen(false);
+                      await logout();
+                      showToast('Signed Out', 'Your session has ended securely.', 'info');
+                    }}
+                    className="w-full text-left block px-3 py-2.5 rounded text-sm font-semibold text-[#D97878] hover:bg-[#D97878]/10 cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                </>
+              ) : isAuthenticated && guestMode ? (
+                <>
+                  <Link
+                    to="/auth"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2.5 rounded text-sm font-semibold text-[#A8A0C8] hover:bg-[#24272D]"
+                  >
+                    Sign In
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMobileMenuOpen(false);
+                      await logout();
+                    }}
+                    className="w-full text-left block px-3 py-2.5 rounded text-sm font-semibold text-[#D97878] hover:bg-[#D97878]/10 cursor-pointer"
+                  >
+                    End Guest Session
+                  </button>
+                </>
+              ) : (
+                <Link
+                  to="/auth"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block px-3 py-2.5 rounded text-sm font-semibold text-[#A8A0C8] hover:bg-[#24272D]"
+                >
+                  Sign In
+                </Link>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -358,7 +406,7 @@ export const LandingPage: React.FC = () => {
           <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-7">
             {/* Orbital Emblem + Telemetry Tag */}
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              initial={effectiveReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, ease: 'easeOut' }}
               className="flex flex-col items-center gap-4"
@@ -369,7 +417,7 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <div className="relative flex items-center justify-center my-2">
-                {!prefersReducedMotion && (
+                {!effectiveReducedMotion && (
                   <motion.div
                     animate={{ rotate: -360 }}
                     transition={{ duration: 48, repeat: Infinity, ease: 'linear' }}
@@ -382,7 +430,7 @@ export const LandingPage: React.FC = () => {
 
             {/* Primary Hero Headline & Description */}
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+              initial={effectiveReducedMotion ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.08, ease: 'easeOut' }}
               className="space-y-5"
@@ -421,7 +469,7 @@ export const LandingPage: React.FC = () => {
               {[
                 { label: 'ENGINE // 01', value: 'Deterministic Parsing & Local Rules' },
                 { label: 'REPUTATION // 02', value: 'VirusTotal URL & Hash Telemetry' },
-                { label: 'ASSIST // 03', value: 'Optional Gemini Explanation Layer' },
+                { label: 'ASSIST // 03', value: 'Optional AI Explanation Layer' },
               ].map((m) => (
                 <div
                   key={m.label}
@@ -437,15 +485,33 @@ export const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* SECTION A: ABOUT CYBER SHIELD (REFERENCE IMAGE 2 ATMOSPHERIC VISUAL) */}
-        <section id="about" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28 space-y-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        {/* SECTION A: ABOUT CYBER SHIELD — INTEGRATED ATMOSPHERIC ORBITAL ENVIRONMENT */}
+        <section id="about" className="relative overflow-hidden py-20 sm:py-28">
+          {/* Desktop Integrated Full-Bleed Orbital Illustration (No Rectangular Container) */}
+          <div
+            className="hidden lg:block absolute inset-y-0 right-0 w-[68%] pointer-events-none select-none z-0"
+            aria-hidden="true"
+          >
+            <OrbitalReconVisual reducedMotion={effectiveReducedMotion} />
+          </div>
+
+          {/* Left-side gradient scrim ensuring high contrast behind foreground copy */}
+          <div
+            className="hidden lg:block absolute inset-0 pointer-events-none z-0"
+            aria-hidden="true"
+            style={{
+              background:
+                'linear-gradient(90deg, #101114 0%, rgba(16,17,20,0.92) 34%, rgba(16,17,20,0.45) 55%, rgba(16,17,20,0) 78%)',
+            }}
+          />
+
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+              initial={effectiveReducedMotion ? false : { opacity: 0, y: 14 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.25 }}
               transition={{ duration: 0.45 }}
-              className="lg:col-span-5 space-y-5 text-left"
+              className="lg:max-w-[510px] space-y-5 text-left"
             >
               <span className="font-mono text-xs uppercase tracking-[0.2em] text-[#A8A0C8]">
                 01 // ABOUT CYBERSHIELD
@@ -457,7 +523,7 @@ export const LandingPage: React.FC = () => {
                 Everyday users and developers routinely confront unfamiliar links, coercive emails, QR codes, attachments, passwords, and leaked API secrets. Cyber Shield brings inspection tools into one coherent operations environment where every verdict is backed by traceable evidence.
               </p>
 
-              <div className="space-y-3 pt-2 border-t border-[#343840]">
+              <div className="space-y-3 pt-2 border-t border-[#343840]/85">
                 {[
                   {
                     code: 'A1',
@@ -476,7 +542,7 @@ export const LandingPage: React.FC = () => {
                   },
                 ].map((item) => (
                   <div key={item.code} className="flex items-start gap-3">
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#1D2025] border border-[#343840] text-[#A8A0C8] shrink-0 mt-0.5">
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#1D2025]/90 border border-[#343840] text-[#A8A0C8] shrink-0 mt-0.5">
                       {item.code}
                     </span>
                     <div>
@@ -488,20 +554,15 @@ export const LandingPage: React.FC = () => {
               </div>
             </motion.div>
 
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.5, delay: 0.08 }}
-              className="lg:col-span-7 cs-hud-frame rounded overflow-hidden"
-            >
-              <OrbitalReconVisual />
-            </motion.div>
+            {/* Mobile/Tablet Atmospheric Illustration without Card Borders */}
+            <div className="lg:hidden mt-10 h-56 sm:h-72 -mx-4 sm:-mx-6 pointer-events-none select-none overflow-hidden">
+              <OrbitalReconVisual reducedMotion={effectiveReducedMotion} />
+            </div>
           </div>
         </section>
 
         {/* SECTION B: SECURITY CAPABILITIES SCHEMATIC (REFERENCE IMAGE 3 HUD LAYOUT) */}
-        <section id="capabilities" className="border-y border-[#343840] bg-[#17191D]/60 cs-tech-grid py-20 sm:py-28">
+        <section id="capabilities" className="border-y border-[#343840] bg-[#17191D]/60 cs-tech-grid py-20 sm:py-28 overflow-x-clip">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div className="max-w-2xl space-y-2.5 text-left">
               <span className="font-mono text-xs uppercase tracking-[0.2em] text-[#A8A0C8]">
@@ -551,10 +612,7 @@ export const LandingPage: React.FC = () => {
                 {/* Horizontal hairline traces connecting left & right nodes on wide screens */}
                 <div className="hidden xl:block absolute inset-x-0 top-1/2 h-px bg-[#343840] -z-0" />
 
-                <div className="relative z-10 w-64 h-64 sm:w-72 sm:h-72 rounded-full border border-[#343840] bg-[#101114] flex flex-col items-center justify-center text-center p-6 shadow-space-panel">
-                  <div className="absolute inset-3 rounded-full border border-dashed border-[#A8A0C8]/35 pointer-events-none" />
-                  <div className="absolute inset-7 rounded-full border border-[#343840]/80 pointer-events-none" />
-
+                <CapabilitiesOrbitalCore reducedMotion={effectiveReducedMotion}>
                   <CyberShieldLogo size="lg" className="mb-3" />
                   <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#A8A0C8]">
                     CORE // RISK ENGINE
@@ -565,7 +623,7 @@ export const LandingPage: React.FC = () => {
                   <p className="text-xs text-[#747982] mt-1.5 max-w-[180px] leading-relaxed">
                     Standardized scoring, evidence logs, and redacted persistence across all tools.
                   </p>
-                </div>
+                </CapabilitiesOrbitalCore>
               </div>
 
               {/* Right 5 Modules */}
@@ -655,13 +713,13 @@ export const LandingPage: React.FC = () => {
               </div>
               <div className="space-y-1">
                 <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#A8A0C8]">
-                  SUPPORTING ORBITAL LAYER // GOOGLE GEMINI
+                  SUPPORTING ORBITAL LAYER // SHIELDAI ADVISORY
                 </span>
                 <h3 className="font-display text-lg font-bold text-[#F2F2F3]">
                   Optional AI Explanation &amp; ShieldAI Guidance
                 </h3>
                 <p className="text-xs sm:text-sm text-[#A3A6AD] max-w-3xl leading-relaxed">
-                  After deterministic scoring finishes, Gemini optionally summarizes technical findings in plain language via secure Cloud Functions. If Gemini is unavailable, core inspections and rule-based explanations continue operating normally.
+                  After deterministic scoring finishes, ShieldAI optionally summarizes technical findings in plain language via secure cloud functions. If ShieldAI is unavailable, core inspections and local guidance continue operating normally.
                 </p>
               </div>
             </div>
