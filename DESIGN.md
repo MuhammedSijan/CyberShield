@@ -2,49 +2,48 @@
 
 ## 1. Visual Identity & Creative Direction
 
-CyberShield uses a **calm, structured, fixed light-theme visual identity** designed for clarity, readability, and trustworthy security inspection. Dominant crisp white surfaces sit on an ultra-light sage-ivory canvas with restrained forest-green accents, deep charcoal headings, and clear semantic risk indicators.
-
-- **Single Fixed Light Theme**: Dark mode and theme toggles are omitted in this phase so every surface, report, form, dropdown, and chat panel maintains consistent high-contrast legibility.
-- **No Unnecessary Decoration**: Avoid neon glows, dark panels, heavy gradients, floating glass overlays, or redundant visual clutter.
-
----
-
-## 2. Colour System & Tokens
-
-| Purpose | Tailwind Token | CSS Variable | Hex | Usage |
-| :--- | :--- | :--- | :--- | :--- |
-| Main Background | `cs-bg` | `--cs-bg` | `#F8FAF8` | Primary page canvas |
-| Primary Surface | `cs-surface` | `--cs-surface` | `#FFFFFF` | Cards, forms, modals, dropdowns, ShieldAI panel |
-| Secondary Surface | `cs-surfaceAlt` | `--cs-surface-alt` | `#F0F5F0` | Inset containers, wells, subtle dividers |
-| Brand Green | `cs-green` / `primary` | `--cs-green` | `#477B60` | Primary CTAs, active indicators, focus rings |
-| Brand Green Hover | `cs-greenHover` | `--cs-green-hover` | `#3A664F` | Hover state for primary buttons |
-| Soft Green | `cs-softGreen` | `--cs-soft-green` | `#DDECE1` | Active badges, soft borders, borders on tinted sections |
-| Light Green Tint | `cs-lightGreen` | `--cs-light-green` | `#EFF6F0` | Hero highlights, assistant chat bubbles, info banners |
-| Border | `cs-border` | `--cs-border` | `#E3E9E3` | Structural lines and card borders |
-| Primary Text | `cs-ink` | `--cs-ink` | `#202A24` | Headings and body text |
-| Secondary Text | `cs-inkMuted` | `--cs-ink-muted` | `#68736C` | Supporting copy, timestamps, labels |
-| Success | `cs-success` | `--cs-success` | `#31845B` | Low / no obvious risk detected |
-| Warning | `cs-warning` | `--cs-warning` | `#C58A35` | Suspicious findings & verification prompts |
-| Danger | `cs-danger` | `--cs-danger` | `#D65C5C` | High-risk / confirmed malicious alerts |
-| Information | `cs-info` | `--cs-info` | `#477B9E` | Informational guidance & neutral indicators |
+CyberShield is designed as a **cinematic, scientific, space-inspired cybersecurity operations environment**:
+- Atmospheric planetary horizons, restrained starfields, orbital telemetry paths, and hairline technical circuit connectors define the visual language.
+- Structural monochromatic charcoal surfaces pair with high-legibility crisp white/silver typography and restrained violet (`#A8A0C8`) telemetry accents.
+- Risk indicators retain unmistakable semantic colors (`#78B69A` low/clean, `#D9B16F` suspicious, `#D97878` high/malicious).
 
 ---
 
-## 3. Typography
+## 2. Monochromatic Space Palette
 
-- **Primary Headings (`Manrope`, `font-display`)**: Page titles (`30–36px`), section headings (`21–24px`), card headings (`16–18px`), hero titles.
-- **Interface & Body (`Inter`, `font-sans`)**: Paragraphs (`14–16px`), supporting metadata (`12–14px`), form inputs, navigation, buttons (`14px`), tables, reports, dashboard stats, and chat messages.
-- **Technical Evidence (`JetBrains Mono`, `font-mono`)**: Reserved strictly for URLs under inspection, SHA-256 hashes, code snippets, masked secrets, and line/column locations.
+| Role | Token | Hex | Usage |
+| :--- | :--- | :--- | :--- |
+| Void Background | `space-void` | `#101114` | Primary deep-space canvas |
+| Secondary Background | `space-deep` | `#17191D` | Inputs, inset telemetry bays, sidebar surface |
+| Primary Panel | `space-panel` | `#1D2025` | Primary instrumentation panels & containers |
+| Elevated Panel | `space-elevated` | `#24272D` | Assistant bubbles, dropdown popovers, active panels |
+| Main Text | `space-text` | `#F2F2F3` | Primary headings & high-contrast body text |
+| Secondary Text | `space-secondary` | `#A3A6AD` | Supporting descriptions & metadata |
+| Muted Labels | `space-muted` | `#747982` | Technical indices, axis ticks, timestamps |
+| Borders & Hairlines | `space-border` | `#343840` | 1px technical panel borders & connector traces |
+| Primary Accent | `space-violet` | `#A8A0C8` | Orbital scan beam, focus rings, active markers (used sparingly) |
+| Secondary Accent | `space-slateBlue` | `#8B9DB4` | Telemetry sub-metrics & vector trace highlights |
+| Success | `space-success` | `#78B69A` | Clean / low-risk state & verified checks |
+| Warning | `space-warning` | `#D9B16F` | Suspicious findings & verification prompts |
+| Danger | `space-danger` | `#D97878` | High-risk / confirmed malicious alerts |
 
 ---
 
-## 4. Logo Placeholder (`CyberShieldLogo`)
+## 3. Typography Hierarchy
 
-All visible brand surfaces (landing navigation, hero, sidebar, header, auth pages, loading screen, footer, and ShieldAI) render a single shared `CyberShieldLogo` component containing an explicitly marked neutral emblem placeholder slot alongside the readable `CyberShield` wordmark. The final custom emblem can later be dropped into `src/components/common/CyberShieldLogo.tsx` without touching individual pages.
+- **Manrope (`font-display`)**: Hero titles, opening sequence wordmark, page headings, and panel titles.
+- **Inter (`font-sans`)**: Form labels, navigation items, prose explanations, scan summaries, and ShieldAI conversation messages.
+- **IBM Plex Mono (`font-mono`)**: Scan IDs, SHA-256 digests, URL breakdown components, masked credentials, line/column references, telemetry timestamps, and small uppercase section codes (`SYS // 01`).
 
 ---
 
-## 5. Interactive & Chat Design Standards
+## 4. Emblem Placeholder (`CyberShieldLogo`)
 
-- **Opaque Surfaces**: Modals, custom dropdowns (`SelectMenu`), user menu popovers, and the ShieldAI floating chat panel use opaque white (`#FFFFFF`) backgrounds, crisp `#E3E9E3` borders, and subtle shadows so background content never interferes with readability.
-- **Accessible Controls**: Custom dropdowns support keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`), outside-click dismissal, and `z-50` layering. ShieldAI supports `Enter` to send and `Shift + Enter` for line breaks.
+All visible brand zones render `CyberShieldLogo`, a replaceable orbital-frame emblem placeholder designed so a custom vector SVG or `<img />` can be dropped into one slot without touching other pages.
+
+---
+
+## 5. Space Motion & Reduced-Motion Support
+
+- `<MotionConfig reducedMotion="user">` wraps authenticated workspace routes, and `LandingPage` checks `useReducedMotion()` plus user reduced-motion preferences (`cfg_motion`).
+- Restraint is prioritized: subtle orbital ring rotation, faint parallax, slow starfield drift, and smooth view transitions—never noisy continuous shake or glowing neon clutter.

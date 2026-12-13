@@ -6,6 +6,7 @@ import { generatePDFReport } from '../utils/pdfReport';
 import { auth } from '../firebase/firebase';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 import { Shield, Mail, Calendar, Download, Lock, Edit3, X, Loader2 } from 'lucide-react';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 export const Profile: React.FC = () => {
   const { user, guestMode, updateUserProfileData } = useAuth();
@@ -124,62 +125,60 @@ export const Profile: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 text-left">
-      <div className="border-b border-[#E3E9E3] pb-5 space-y-1">
-        <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-          Account Profile
-        </h2>
-        <p className="text-sm text-[#68736C]">
-          Manage your CyberShield identity and review recorded scan statistics.
-        </p>
-      </div>
+      <ToolHeader
+        code="OPERATOR // PROFILE"
+        title="Account Profile"
+        subtitle="Inspect verified Firebase identity attributes and recorded scan telemetry."
+        icon={<Shield className="h-5 w-5" />}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 cs-card rounded-2xl p-6 space-y-5">
+        <div className="lg:col-span-5 cs-panel rounded p-6 space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
             {user?.photoURL && !guestMode ? (
               <img
                 src={user.photoURL}
                 alt={user.displayName}
-                className="h-20 w-20 rounded-full object-cover border border-[#E3E9E3]"
+                className="h-20 w-20 rounded object-cover border border-[#343840]"
               />
             ) : (
-              <div className="h-20 w-20 rounded-full bg-[#EFF6F0] border border-[#DDECE1] text-[#477B60] flex items-center justify-center text-2xl font-bold">
+              <div className="h-20 w-20 rounded bg-[#17191D] border border-[#343840] text-[#A8A0C8] flex items-center justify-center font-mono text-2xl font-bold">
                 {initials}
               </div>
             )}
 
             <div>
-              <h3 className="font-display text-lg font-bold text-[#202A24]">
+              <h3 className="font-display text-lg font-bold text-[#F2F2F3]">
                 {guestMode ? 'Guest Analyst' : user?.displayName || 'Analyst'}
               </h3>
-              <p className="text-xs sm:text-sm text-[#68736C]">
+              <p className="font-mono text-xs text-[#747982] mt-0.5">
                 {guestMode ? 'Temporary anonymous session' : user?.email}
               </p>
             </div>
           </div>
 
-          <div className="border-t border-[#E3E9E3] pt-4 space-y-3 text-xs sm:text-sm">
+          <div className="border-t border-[#343840] pt-4 space-y-3 text-xs sm:text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#68736C] flex items-center gap-1.5">
-                <Mail className="h-4 w-4 text-[#477B60]" /> Email
+              <span className="text-[#747982] flex items-center gap-1.5">
+                <Mail className="h-4 w-4 text-[#A8A0C8]" /> Email
               </span>
-              <span className="font-semibold text-[#202A24] truncate max-w-[200px]">
+              <span className="font-medium text-[#F2F2F3] truncate max-w-[200px]">
                 {guestMode ? 'None (Guest)' : user?.email || '—'}
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#68736C] flex items-center gap-1.5">
-                <Lock className="h-4 w-4 text-[#477B60]" /> Provider
+              <span className="text-[#747982] flex items-center gap-1.5">
+                <Lock className="h-4 w-4 text-[#A8A0C8]" /> Provider
               </span>
-              <span className="font-semibold text-[#202A24]">{loginMethod}</span>
+              <span className="font-medium text-[#F2F2F3]">{loginMethod}</span>
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#68736C] flex items-center gap-1.5">
-                <Calendar className="h-4 w-4 text-[#477B60]" /> Member Since
+              <span className="text-[#747982] flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-[#A8A0C8]" /> Member Since
               </span>
-              <span className="font-semibold text-[#202A24]">{joinedDate}</span>
+              <span className="font-medium text-[#F2F2F3]">{joinedDate}</span>
             </div>
           </div>
 
@@ -188,7 +187,7 @@ export const Profile: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowEditModal(true)}
-                className="h-10 px-3 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-sm font-semibold text-[#202A24] flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 px-3 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#F2F2F3] flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Edit3 className="h-4 w-4" /> Edit Name
               </button>
@@ -198,7 +197,7 @@ export const Profile: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowPwdModal(true)}
-                className="h-10 px-3 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-sm font-semibold text-[#202A24] flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 px-3 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#F2F2F3] flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Lock className="h-4 w-4" /> Change Password
               </button>
@@ -208,7 +207,7 @@ export const Profile: React.FC = () => {
               type="button"
               disabled={totalScans === 0}
               onClick={() => generatePDFReport(scans, user)}
-              className="sm:col-span-2 h-11 px-4 rounded-xl bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              className="sm:col-span-2 h-10 px-4 rounded bg-[#F2F2F3] hover:bg-white disabled:opacity-50 text-[#101114] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
             >
               <Download className="h-4 w-4" /> Export Audit PDF ({totalScans})
             </button>
@@ -216,36 +215,36 @@ export const Profile: React.FC = () => {
         </div>
 
         <div className="lg:col-span-7 space-y-6">
-          <div className="cs-card rounded-2xl grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E3E9E3]">
+          <div className="cs-panel rounded grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#343840]">
             <div className="p-4 text-center">
-              <p className="font-display text-2xl font-bold text-[#202A24]">{totalScans}</p>
-              <p className="text-xs text-[#68736C] mt-1">Total Scans</p>
+              <p className="font-display text-2xl font-bold text-[#F2F2F3]">{totalScans}</p>
+              <p className="font-mono text-[11px] text-[#747982] mt-1">TOTAL</p>
             </div>
             <div className="p-4 text-center">
-              <p className="font-display text-2xl font-bold text-[#31845B]">
+              <p className="font-display text-2xl font-bold text-[#78B69A]">
                 {riskDistribution.cleanOrLow}
               </p>
-              <p className="text-xs text-[#68736C] mt-1">Low / No Risk</p>
+              <p className="font-mono text-[11px] text-[#747982] mt-1">LOW RISK</p>
             </div>
             <div className="p-4 text-center">
-              <p className="font-display text-2xl font-bold text-[#C58A35]">
+              <p className="font-display text-2xl font-bold text-[#D9B16F]">
                 {riskDistribution.suspicious}
               </p>
-              <p className="text-xs text-[#68736C] mt-1">Suspicious</p>
+              <p className="font-mono text-[11px] text-[#747982] mt-1">SUSPICIOUS</p>
             </div>
             <div className="p-4 text-center">
-              <p className="font-display text-2xl font-bold text-[#D65C5C]">
+              <p className="font-display text-2xl font-bold text-[#D97878]">
                 {riskDistribution.highOrMalicious}
               </p>
-              <p className="text-xs text-[#68736C] mt-1">High / Malicious</p>
+              <p className="font-mono text-[11px] text-[#747982] mt-1">HIGH RISK</p>
             </div>
           </div>
 
-          <div className="cs-card rounded-2xl p-6 space-y-3">
-            <h3 className="font-display text-base font-bold text-[#202A24] flex items-center gap-2">
-              <Shield className="h-4 w-4 text-[#477B60]" /> Data Isolation Guarantees
+          <div className="cs-panel rounded p-6 space-y-3">
+            <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#A8A0C8] flex items-center gap-2">
+              <Shield className="h-4 w-4" /> Data Isolation Guarantees
             </h3>
-            <ul className="space-y-2 text-sm text-[#68736C] list-disc list-inside leading-relaxed">
+            <ul className="space-y-2 text-sm text-[#A3A6AD] list-disc list-inside leading-relaxed">
               <li>Firestore security rules restrict all profile, settings, and history documents strictly to your authenticated UID.</li>
               <li>Raw passwords checked or generated locally are never saved to Firestore or sent to AI services.</li>
               <li>Detected API keys and secrets are masked before display and never transmitted to Gemini.</li>
@@ -256,20 +255,20 @@ export const Profile: React.FC = () => {
 
       {showEditModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#202A24]/35"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#101114]/80"
           onClick={() => setShowEditModal(false)}
         >
           <div
-            className="w-full max-w-md bg-white border border-[#E3E9E3] rounded-2xl p-6 space-y-4 shadow-cs-md"
+            className="w-full max-w-md bg-[#1D2025] border border-[#343840] rounded p-6 space-y-4 shadow-space-elevated"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#E3E9E3]">
-              <h3 className="font-display text-base font-bold text-[#202A24]">Edit Profile Name</h3>
+            <div className="flex items-center justify-between pb-3 border-b border-[#343840]">
+              <h3 className="font-display text-base font-bold text-[#F2F2F3]">Edit Operator Name</h3>
               <button
                 type="button"
                 onClick={() => setShowEditModal(false)}
                 aria-label="Close modal"
-                className="text-[#68736C] hover:text-[#202A24] cursor-pointer p-1"
+                className="text-[#747982] hover:text-[#F2F2F3] cursor-pointer p-1"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -277,7 +276,7 @@ export const Profile: React.FC = () => {
 
             <form onSubmit={handleEditSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label htmlFor="edit-first-name" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                <label htmlFor="edit-first-name" className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A6AD]">
                   First Name
                 </label>
                 <input
@@ -286,11 +285,11 @@ export const Profile: React.FC = () => {
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                   required
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
+                  className="w-full h-11 px-3.5 rounded border border-[#343840] bg-[#101114] text-sm text-[#F2F2F3]"
                 />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="edit-last-name" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                <label htmlFor="edit-last-name" className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A6AD]">
                   Last Name
                 </label>
                 <input
@@ -298,7 +297,7 @@ export const Profile: React.FC = () => {
                   type="text"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
+                  className="w-full h-11 px-3.5 rounded border border-[#343840] bg-[#101114] text-sm text-[#F2F2F3]"
                 />
               </div>
 
@@ -306,14 +305,14 @@ export const Profile: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="h-10 px-4 text-sm font-medium text-[#68736C] hover:text-[#202A24] cursor-pointer"
+                  className="h-10 px-4 text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="h-10 px-5 rounded-xl bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-5 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   {savingProfile && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Save</span>
@@ -326,20 +325,20 @@ export const Profile: React.FC = () => {
 
       {showPwdModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#202A24]/35"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#101114]/80"
           onClick={() => setShowPwdModal(false)}
         >
           <div
-            className="w-full max-w-md bg-white border border-[#E3E9E3] rounded-2xl p-6 space-y-4 shadow-cs-md"
+            className="w-full max-w-md bg-[#1D2025] border border-[#343840] rounded p-6 space-y-4 shadow-space-elevated"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#E3E9E3]">
-              <h3 className="font-display text-base font-bold text-[#202A24]">Change Password</h3>
+            <div className="flex items-center justify-between pb-3 border-b border-[#343840]">
+              <h3 className="font-display text-base font-bold text-[#F2F2F3]">Change Password</h3>
               <button
                 type="button"
                 onClick={() => setShowPwdModal(false)}
                 aria-label="Close modal"
-                className="text-[#68736C] hover:text-[#202A24] cursor-pointer p-1"
+                className="text-[#747982] hover:text-[#F2F2F3] cursor-pointer p-1"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -347,7 +346,7 @@ export const Profile: React.FC = () => {
 
             <form onSubmit={handlePwdSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label htmlFor="pwd-current" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                <label htmlFor="pwd-current" className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A6AD]">
                   Current Password
                 </label>
                 <input
@@ -356,11 +355,11 @@ export const Profile: React.FC = () => {
                   value={oldPassword}
                   onChange={(e) => setOldPassword(e.target.value)}
                   required
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
+                  className="w-full h-11 px-3.5 rounded border border-[#343840] bg-[#101114] text-sm text-[#F2F2F3]"
                 />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="pwd-new" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                <label htmlFor="pwd-new" className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A6AD]">
                   New Password
                 </label>
                 <input
@@ -369,11 +368,11 @@ export const Profile: React.FC = () => {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
+                  className="w-full h-11 px-3.5 rounded border border-[#343840] bg-[#101114] text-sm text-[#F2F2F3]"
                 />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="pwd-confirm" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                <label htmlFor="pwd-confirm" className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A6AD]">
                   Confirm New Password
                 </label>
                 <input
@@ -382,7 +381,7 @@ export const Profile: React.FC = () => {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
+                  className="w-full h-11 px-3.5 rounded border border-[#343840] bg-[#101114] text-sm text-[#F2F2F3]"
                 />
               </div>
 
@@ -390,14 +389,14 @@ export const Profile: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPwdModal(false)}
-                  className="h-10 px-4 text-sm font-medium text-[#68736C] hover:text-[#202A24] cursor-pointer"
+                  className="h-10 px-4 text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingPwd}
-                  className="h-10 px-5 rounded-xl bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-5 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   {savingPwd && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Update Password</span>

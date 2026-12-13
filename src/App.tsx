@@ -26,8 +26,8 @@ const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m
 const PageLoader = () => (
   <div className="flex-1 flex items-center justify-center min-h-[50vh]">
     <div className="flex flex-col items-center gap-3">
-      <div className="h-7 w-7 rounded-full border-2 border-[#477B60] border-t-transparent animate-spin" />
-      <span className="text-xs font-medium text-[#68736C]">Loading module...</span>
+      <div className="h-7 w-7 rounded-full border-2 border-[#A8A0C8] border-t-transparent animate-spin" />
+      <span className="font-mono text-xs tracking-wider uppercase text-[#747982]">Loading telemetry module...</span>
     </div>
   </div>
 );

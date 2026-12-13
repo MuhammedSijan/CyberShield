@@ -6,6 +6,7 @@ import { useSecurity } from '../context/SecurityContext';
 import { useToast } from '../hooks/useToast';
 import { db, auth } from '../firebase/firebase';
 import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 export const Settings: React.FC = () => {
   const { user, guestMode, logout, updatePreferences } = useAuth();
@@ -92,26 +93,24 @@ export const Settings: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 text-left">
-      <div className="border-b border-[#E3E9E3] pb-5 space-y-1">
-        <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-          Settings
-        </h2>
-        <p className="text-sm text-[#68736C]">
-          Configure motion accessibility, history retention, data export, and account controls.
-        </p>
-      </div>
+      <ToolHeader
+        code="SYS // CONFIGURATION"
+        title="Settings"
+        subtitle="Configure motion accessibility, Firestore history retention, redacted exports, and session controls."
+        icon={<Sliders className="h-5 w-5" />}
+      />
 
-      {/* Accessibility & Interface */}
-      <div className="cs-card rounded-2xl p-6 space-y-4">
-        <h3 className="font-display text-base font-bold text-[#202A24] flex items-center gap-2 border-b border-[#E3E9E3] pb-3">
-          <Eye className="h-4 w-4 text-[#477B60]" /> Accessibility &amp; Display
+      {/* Accessibility */}
+      <div className="cs-panel rounded p-6 space-y-4">
+        <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#A8A0C8] flex items-center gap-2 border-b border-[#343840] pb-3">
+          <Eye className="h-4 w-4" /> Motion &amp; Accessibility
         </h3>
 
         <label className="flex items-center justify-between gap-4 pt-1 cursor-pointer">
           <div>
-            <p className="text-sm font-semibold text-[#202A24]">Reduce Motion</p>
-            <p className="text-xs text-[#68736C] mt-0.5">
-              Minimize UI transitions and skip non-essential intro motion.
+            <p className="text-sm font-semibold text-[#F2F2F3]">Reduce Motion</p>
+            <p className="text-xs text-[#A3A6AD] mt-0.5">
+              Minimize UI transitions, starfield animations, and bypass orbital intro motion.
             </p>
           </div>
           <input
@@ -123,21 +122,21 @@ export const Settings: React.FC = () => {
                 `Reduced motion ${e.target.checked ? 'enabled' : 'disabled'}.`
               )
             }
-            className="rounded border-[#E3E9E3] accent-[#477B60] h-4 w-4 shrink-0"
+            className="rounded border-[#343840] accent-[#A8A0C8] h-4 w-4 shrink-0"
           />
         </label>
       </div>
 
-      {/* Privacy & Data */}
-      <div className="cs-card rounded-2xl p-6 space-y-4">
-        <h3 className="font-display text-base font-bold text-[#202A24] flex items-center gap-2 border-b border-[#E3E9E3] pb-3">
-          <Sliders className="h-4 w-4 text-[#31845B]" /> History &amp; Data Management
+      {/* History & Data */}
+      <div className="cs-panel rounded p-6 space-y-4">
+        <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#78B69A] flex items-center gap-2 border-b border-[#343840] pb-3">
+          <Sliders className="h-4 w-4" /> History &amp; Data Management
         </h3>
 
         <label className="flex items-center justify-between gap-4 cursor-pointer">
           <div>
-            <p className="text-sm font-semibold text-[#202A24]">Save Scan History to Firestore</p>
-            <p className="text-xs text-[#68736C] mt-0.5">
+            <p className="text-sm font-semibold text-[#F2F2F3]">Save Scan History to Firestore</p>
+            <p className="text-xs text-[#A3A6AD] mt-0.5">
               Stores redacted metadata only. Raw passwords and API secrets are never saved.
             </p>
           </div>
@@ -150,7 +149,7 @@ export const Settings: React.FC = () => {
                 `Scan history saving ${e.target.checked ? 'enabled' : 'paused'}.`
               )
             }
-            className="rounded border-[#E3E9E3] accent-[#477B60] h-4 w-4 shrink-0"
+            className="rounded border-[#343840] accent-[#A8A0C8] h-4 w-4 shrink-0"
           />
         </label>
 
@@ -158,36 +157,36 @@ export const Settings: React.FC = () => {
           <button
             type="button"
             onClick={handleExportJson}
-            className="p-4 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-left space-y-1 cursor-pointer transition-colors"
+            className="p-4 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-left space-y-1 cursor-pointer transition-colors"
           >
-            <Download className="h-4 w-4 text-[#477B60] mb-1" />
-            <p className="text-sm font-semibold text-[#202A24]">Export Reports (JSON)</p>
-            <p className="text-xs text-[#68736C]">Download redacted scan history.</p>
+            <Download className="h-4 w-4 text-[#A8A0C8] mb-1" />
+            <p className="text-sm font-semibold text-[#F2F2F3]">Export Reports (JSON)</p>
+            <p className="text-xs text-[#747982]">Download redacted scan history.</p>
           </button>
 
           <button
             type="button"
             onClick={handleClearHistory}
-            className="p-4 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#FDF6EA] text-left space-y-1 cursor-pointer transition-colors"
+            className="p-4 rounded border border-[#343840] bg-[#17191D] hover:border-[#D9B16F]/50 hover:bg-[#24272D] text-left space-y-1 cursor-pointer transition-colors"
           >
-            <Trash2 className="h-4 w-4 text-[#C58A35] mb-1" />
-            <p className="text-sm font-semibold text-[#202A24]">Clear Scan History</p>
-            <p className="text-xs text-[#68736C]">Delete saved reports from Firestore.</p>
+            <Trash2 className="h-4 w-4 text-[#D9B16F] mb-1" />
+            <p className="text-sm font-semibold text-[#F2F2F3]">Clear Scan History</p>
+            <p className="text-xs text-[#747982]">Delete saved reports from Firestore.</p>
           </button>
         </div>
       </div>
 
       {/* Session & Account */}
-      <div className="cs-card rounded-2xl p-6 space-y-4">
-        <h3 className="font-display text-base font-bold text-[#202A24] flex items-center gap-2 border-b border-[#E3E9E3] pb-3">
-          <Lock className="h-4 w-4 text-[#477B60]" /> Session &amp; Account
+      <div className="cs-panel rounded p-6 space-y-4">
+        <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#A3A6AD] flex items-center gap-2 border-b border-[#343840] pb-3">
+          <Lock className="h-4 w-4 text-[#A8A0C8]" /> Session &amp; Account
         </h3>
 
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={handleSignOut}
-            className="h-11 px-5 rounded-xl bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer"
+            className="h-10 px-5 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-sm font-semibold flex items-center gap-2 cursor-pointer"
           >
             <LogOut className="h-4 w-4" /> Sign Out
           </button>
@@ -196,7 +195,7 @@ export const Settings: React.FC = () => {
             <button
               type="button"
               onClick={handleDeleteAccount}
-              className="h-11 px-5 rounded-xl border border-[#D65C5C]/40 bg-white text-[#D65C5C] hover:bg-[#FDF0F0] text-sm font-semibold flex items-center gap-2 cursor-pointer"
+              className="h-10 px-5 rounded border border-[#D97878]/45 bg-[#17191D] text-[#D97878] hover:bg-[#D97878]/10 text-sm font-semibold flex items-center gap-2 cursor-pointer"
             >
               <Trash2 className="h-4 w-4" /> Delete Account
             </button>

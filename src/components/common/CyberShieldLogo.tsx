@@ -8,25 +8,25 @@ interface CyberShieldLogoProps {
 }
 
 const FRAME_SIZE_MAP = {
-  sm: 'h-9 w-9 rounded-lg text-xs',
-  md: 'h-10 w-10 rounded-xl text-sm',
-  lg: 'h-14 w-14 rounded-2xl text-base',
-  xl: 'h-20 w-20 rounded-2xl text-xl',
-  hero: 'h-28 w-28 sm:h-32 sm:w-32 rounded-3xl text-2xl',
+  sm: 'h-8 w-8',
+  md: 'h-10 w-10',
+  lg: 'h-14 w-14',
+  xl: 'h-20 w-20',
+  hero: 'h-24 w-24 sm:h-28 sm:w-28',
 };
 
 const ICON_SIZE_MAP = {
-  sm: 'h-4 w-4',
-  md: 'h-5 w-5',
-  lg: 'h-6 w-6',
-  xl: 'h-9 w-9',
-  hero: 'h-12 w-12',
+  sm: 'h-3.5 w-3.5',
+  md: 'h-4 w-4',
+  lg: 'h-5 w-5',
+  xl: 'h-7 w-7',
+  hero: 'h-9 w-9',
 };
 
 /**
- * Shared CyberShield brand placeholder component.
- * Replace the emblem slot container below with the final custom SVG or <img> emblem
- * when ready—all header, sidebar, landing, auth, loading, and ShieldAI surfaces consume this component.
+ * Reusable CyberShield Emblem Placeholder.
+ * Structured around orbital concentric rings (matching our space telemetry identity)
+ * with a clearly marked inner slot where the final SVG emblem can replace <Shield /> later.
  */
 export const CyberShieldLogo: React.FC<CyberShieldLogoProps> = ({
   size = 'md',
@@ -34,19 +34,43 @@ export const CyberShieldLogo: React.FC<CyberShieldLogoProps> = ({
   className = '',
 }) => {
   return (
-    <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      {/* Emblem Placeholder Slot: Swap this block for the final SVG/Image asset later */}
+    <div className={`inline-flex items-center gap-3 select-none ${className}`}>
+      {/* EMBLEM PLACEHOLDER SLOT — Drop final SVG asset inside this container */}
       <div
         role="img"
         aria-label="CyberShield emblem placeholder"
-        className={`relative flex items-center justify-center shrink-0 bg-[#EFF6F0] border border-dashed border-[#477B60]/45 text-[#477B60] ${FRAME_SIZE_MAP[size]}`}
+        className={`relative flex items-center justify-center shrink-0 ${FRAME_SIZE_MAP[size]}`}
       >
-        <Shield className={`${ICON_SIZE_MAP[size]} stroke-[1.75]`} aria-hidden="true" />
+        <svg viewBox="0 0 64 64" fill="none" className="absolute inset-0 w-full h-full" aria-hidden="true">
+          <circle
+            cx="32"
+            cy="32"
+            r="28"
+            stroke="#F2F2F3"
+            strokeOpacity="0.65"
+            strokeWidth="1.6"
+            strokeDasharray="28 10 18 10"
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r="21"
+            stroke="#A8A0C8"
+            strokeOpacity="0.65"
+            strokeWidth="1.2"
+            strokeDasharray="16 8"
+          />
+        </svg>
+
+        <Shield
+          className={`relative z-10 text-[#F2F2F3] stroke-[1.6] ${ICON_SIZE_MAP[size]}`}
+          aria-hidden="true"
+        />
       </div>
 
       {showText && (
-        <span className="font-display font-bold tracking-tight text-[#202A24] text-lg leading-none">
-          Cyber<span className="text-[#477B60]">Shield</span>
+        <span className="font-display font-bold tracking-[0.16em] uppercase text-[#F2F2F3] text-sm sm:text-base leading-none">
+          Cyber<span className="text-[#A8A0C8]">Shield</span>
         </span>
       )}
     </div>

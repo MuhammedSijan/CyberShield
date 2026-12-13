@@ -6,6 +6,7 @@ import {
   VideoOff,
   Loader2,
   ShieldAlert,
+  QrCode,
 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
@@ -19,7 +20,7 @@ import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
-import { QrIllustration } from '../components/illustrations/CyberIllustrations';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 export const QrScanner: React.FC = () => {
   const [selectedSourceName, setSelectedSourceName] = useState<string | null>(null);
@@ -173,151 +174,144 @@ export const QrScanner: React.FC = () => {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
-          <QrIllustration className="w-12 h-12" />
-        </div>
-        <div className="space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#477B60]">
-            Optical Matrix Inspection
+    <div className="max-w-7xl mx-auto space-y-6 text-left">
+      <ToolHeader
+        code="MOD_04 // OPTICAL DECODE BAY"
+        title="QR Code Safety Checker"
+        subtitle="Decodes QR payloads locally via jsQR and passes embedded destinations through URL and VirusTotal inspection without auto-opening."
+        icon={<QrCode className="h-5 w-5" />}
+        rightSlot={
+          <span className="font-mono text-[11px] px-3 py-1.5 rounded border border-[#343840] bg-[#17191D] text-[#78B69A] inline-flex items-center gap-2">
+            <ShieldAlert className="h-3.5 w-3.5" />
+            AIR-GAPPED DECODE
           </span>
-          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-            QR Code Safety Checker
-          </h2>
-          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
-            Extracts QR code contents locally in the browser and inspects destination URLs through the URL Analyzer and VirusTotal without navigating automatically.
+        }
+      />
+
+      {/* Dual Optical Reticle Scanner Bay */}
+      <div className="cs-hud-frame rounded p-5 sm:p-6 space-y-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-xs uppercase tracking-[0.16em] text-[#A3A6AD]">
+            OPTICAL_ACQUISITION // IMAGE OR LIVE CAMERA
+          </span>
+          {(selectedSourceName || decodedContent) && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="font-mono text-xs text-[#747982] hover:text-[#F2F2F3] flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> RESET
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* File Drop Reticle */}
+          <label className="relative border border-dashed border-[#343840] hover:border-[#A8A0C8] rounded p-6 flex flex-col items-center justify-center text-center cursor-pointer bg-[#101114] min-h-[210px] transition-colors">
+            <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+            <UploadCloud className="h-7 w-7 text-[#A8A0C8] mb-2.5" />
+            <span className="font-display text-sm font-semibold text-[#F2F2F3]">
+              Upload QR Image
+            </span>
+            <span className="text-xs text-[#747982] mt-1">PNG, JPG, WebP, or screenshot</span>
+            {selectedSourceName && (
+              <span className="mt-3 px-3 py-1 rounded bg-[#24272D] border border-[#343840] text-[#A8A0C8] font-mono text-xs truncate max-w-[220px]">
+                {selectedSourceName}
+              </span>
+            )}
+          </label>
+
+          {/* Live Camera Targeting Bay */}
+          <div className="relative border border-[#343840] rounded p-5 flex flex-col items-center justify-center text-center bg-[#101114] min-h-[210px]">
+            {isCameraActive ? (
+              <div className="relative w-full h-[180px] rounded overflow-hidden bg-black border border-[#A8A0C8]/50">
+                <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
+                <canvas ref={canvasRef} className="hidden" />
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded bg-[#D97878] text-[#101114] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <VideoOff className="h-3.5 w-3.5" /> Stop Optical Feed
+                </button>
+              </div>
+            ) : (
+              <>
+                <Camera className="h-7 w-7 text-[#8B9DB4] mb-2.5" />
+                <span className="font-display text-sm font-semibold text-[#F2F2F3]">
+                  Camera Optical Feed
+                </span>
+                <span className="text-xs text-[#747982] mt-1">
+                  Point webcam at a physical or screen QR code
+                </span>
+                {cameraError && <p className="text-xs text-[#D97878] mt-2">{cameraError}</p>}
+                <button
+                  type="button"
+                  onClick={startCamera}
+                  className="mt-3.5 h-9 px-4 bg-[#24272D] hover:bg-[#2F333B] border border-[#343840] hover:border-[#A8A0C8]/60 text-[#F2F2F3] text-xs font-semibold rounded transition-colors cursor-pointer"
+                >
+                  Initialize Camera
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Sample Payloads */}
+        <div className="pt-2 border-t border-[#343840] flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[#747982] mr-1">
+            TEST PAYLOADS:
+          </span>
+          {samplePayloads.map((sample) => (
+            <button
+              key={sample.label}
+              type="button"
+              onClick={() => void evaluatePayload(sample.content, sample.label)}
+              className="px-2.5 py-1 rounded border border-[#343840] bg-[#1D2025] hover:bg-[#24272D] hover:border-[#A8A0C8]/50 text-xs text-[#A3A6AD] hover:text-[#F2F2F3] transition-colors cursor-pointer"
+            >
+              {sample.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Decoded Payload Readout + Assessment */}
+      {(isAnalyzing || aiLoading) && !result && (
+        <div className="cs-panel rounded p-8 flex items-center justify-center gap-2.5 text-sm text-[#A3A6AD]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#A8A0C8]" />
+          <span>Decoding &amp; analyzing QR destination...</span>
+        </div>
+      )}
+
+      {decodedContent && (
+        <div className="cs-panel rounded p-5 space-y-2">
+          <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#A8A0C8] block">
+            DECODED_DESTINATION // QUARANTINED READOUT (NOT LAUNCHED)
+          </span>
+          <p className="font-mono text-xs sm:text-sm text-[#F2F2F3] break-all select-all p-3.5 rounded bg-[#101114] border border-[#343840]">
+            {decodedContent}
           </p>
         </div>
-      </div>
+      )}
 
-      <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] flex items-center gap-2.5 text-xs sm:text-sm text-[#202A24]">
-        <ShieldAlert className="h-4 w-4 text-[#477B60] shrink-0" />
-        <span>Decoded URLs are displayed as plain text for inspection and are never launched automatically.</span>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 space-y-6">
-          <div className="cs-card rounded-2xl p-6 space-y-4">
-            <h3 className="font-display text-base font-bold text-[#202A24]">Upload QR Image or Scan via Camera</h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="border-2 border-dashed border-[#E3E9E3] hover:border-[#477B60] rounded-2xl p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-[#F8FAF8] min-h-[190px] transition-colors">
-                <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                <UploadCloud className="h-7 w-7 text-[#477B60] mb-2" />
-                <span className="text-sm font-semibold text-[#202A24]">Upload QR Image</span>
-                <span className="text-xs text-[#68736C] mt-1">PNG, JPG, WebP, or screenshot</span>
-                {selectedSourceName && (
-                  <span className="mt-2.5 px-2.5 py-0.5 rounded-full bg-[#EFF6F0] border border-[#DDECE1] text-[#477B60] text-xs font-mono truncate max-w-[170px]">
-                    {selectedSourceName}
-                  </span>
-                )}
-              </label>
-
-              <div className="border border-[#E3E9E3] rounded-2xl p-4 flex flex-col items-center justify-center text-center bg-[#F8FAF8] min-h-[190px]">
-                {isCameraActive ? (
-                  <div className="relative w-full h-[155px] rounded-xl overflow-hidden bg-[#202A24]">
-                    <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
-                    <canvas ref={canvasRef} className="hidden" />
-                    <button
-                      type="button"
-                      onClick={stopCamera}
-                      className="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-[#D65C5C] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <VideoOff className="h-3.5 w-3.5" /> Stop
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <Camera className="h-7 w-7 text-[#31845B] mb-2" />
-                    <span className="text-sm font-semibold text-[#202A24]">Camera Scanner</span>
-                    <span className="text-xs text-[#68736C] mt-1">Scan a QR code with your webcam</span>
-                    {cameraError && <p className="text-xs text-[#D65C5C] mt-1.5">{cameraError}</p>}
-                    <button
-                      type="button"
-                      onClick={startCamera}
-                      className="mt-3 h-9 px-4 bg-[#477B60] hover:bg-[#3A664F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer"
-                    >
-                      Start Camera
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-[#68736C]">
-              <span>Local optical decode via jsQR</span>
-              {(selectedSourceName || decodedContent) && (
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="hover:text-[#202A24] font-medium flex items-center gap-1 cursor-pointer"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" /> Reset
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
-              Sample Decoded Payloads
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {samplePayloads.map((sample) => (
-                <button
-                  key={sample.label}
-                  type="button"
-                  onClick={() => void evaluatePayload(sample.content, sample.label)}
-                  className="p-3.5 rounded-xl border border-[#E3E9E3] bg-white hover:border-[#477B60]/50 hover:bg-[#EFF6F0]/60 text-left transition-colors cursor-pointer"
-                >
-                  <p className="text-xs sm:text-sm font-semibold text-[#202A24]">{sample.label}</p>
-                  <p className="text-xs font-mono text-[#68736C] truncate mt-0.5">
-                    {sample.content}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
+      {result ? (
+        <SecurityResultCard
+          result={result}
+          aiExplanation={aiExplanation}
+          aiLoading={aiLoading}
+          savedRecord={savedRecord}
+        />
+      ) : (
+        <div className="cs-panel-deep border-dashed rounded p-10 text-center space-y-2.5">
+          <QrCode className="h-8 w-8 text-[#747982] mx-auto" />
+          <h3 className="font-display text-base font-semibold text-[#F2F2F3]">
+            Ready for Optical Decode
+          </h3>
+          <p className="text-sm text-[#A3A6AD] max-w-md mx-auto">
+            Upload a screenshot or start camera capture to extract raw QR destinations safely before trusting them.
+          </p>
         </div>
-
-        <div className="lg:col-span-6 space-y-4">
-          {(isAnalyzing || aiLoading) && !result && (
-            <div className="cs-card rounded-2xl p-8 flex items-center justify-center gap-2 text-sm text-[#68736C]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#477B60]" />
-              <span>Decoding &amp; analyzing QR payload...</span>
-            </div>
-          )}
-
-          {decodedContent && (
-            <div className="cs-card rounded-2xl p-4 space-y-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
-                Original Decoded Content (Not Auto-Opened)
-              </span>
-              <p className="font-mono text-xs text-[#202A24] break-all select-all p-3 rounded-xl bg-[#F8FAF8] border border-[#E3E9E3]">
-                {decodedContent}
-              </p>
-            </div>
-          )}
-
-          {result ? (
-            <SecurityResultCard
-              result={result}
-              aiExplanation={aiExplanation}
-              aiLoading={aiLoading}
-              savedRecord={savedRecord}
-            />
-          ) : (
-            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
-              <QrIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-base font-bold text-[#202A24]">Awaiting QR Code</h3>
-              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
-                Upload a QR image or use your camera to inspect decoded text or URL destinations safely.
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 };

@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
-import { Lock, RefreshCw, ArrowRight, ShieldAlert } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Lock, RefreshCw, ArrowRight, ShieldAlert, Code2 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
 import { analyzeSecretsInText } from '../services/securityEngine/secretDetector';
 import type { SecurityAuditResult } from '../services/securityEngine/types';
 import type { ScanRecord } from '../firebase/scanService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
-import { SecretDetectorIllustration } from '../components/illustrations/CyberIllustrations';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 export const SecretDetector: React.FC = () => {
   const [codeInput, setCodeInput] = useState('');
@@ -55,49 +55,61 @@ export const SecretDetector: React.FC = () => {
     },
   ];
 
-  return (
-    <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
-          <SecretDetectorIllustration className="w-12 h-12" />
-        </div>
-        <div className="space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#D65C5C]">
-            100% Local Secret Scanning
-          </span>
-          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-            API Key &amp; Secret Detector
-          </h2>
-          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
-            Scans pasted code, .env files, and configs for API keys, access tokens, private key headers, database connection URIs, JWTs, and credential assignments.
-          </p>
-        </div>
-      </div>
+  const lineCount = useMemo(() => (codeInput ? codeInput.split('\n').length : 1), [codeInput]);
 
-      <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] flex items-center gap-2.5 text-xs sm:text-sm text-[#202A24]">
-        <Lock className="h-4 w-4 text-[#477B60] shrink-0" />
-        <span>
-          Raw detected secrets are NEVER transmitted to Gemini AI and NEVER saved in Firestore scan history. Only masked examples and line locations are displayed.
-        </span>
-      </div>
+  return (
+    <div className="max-w-7xl mx-auto space-y-6 text-left">
+      <ToolHeader
+        code="MOD_08 // STATIC CODE AUDIT"
+        title="API Key & Secret Detector"
+        subtitle="Inspects source snippets and .env configurations for API keys, tokens, private keys, JWTs, and DB credentials using masked local regex inspection."
+        icon={<Code2 className="h-5 w-5" />}
+        rightSlot={
+          <span className="font-mono text-[11px] px-3 py-1.5 rounded border border-[#343840] bg-[#17191D] text-[#78B69A] inline-flex items-center gap-2">
+            <Lock className="h-3.5 w-3.5" />
+            100% LOCAL MASKED AUDIT
+          </span>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 space-y-6">
-          <form onSubmit={handleSubmit} className="cs-card rounded-2xl p-6 space-y-4">
-            <label htmlFor="secret-detector-input" className="block text-sm font-semibold text-[#202A24]">
-              Code Snippet or Configuration Text
-            </label>
+        {/* Left Syntax-Styled Code Editor */}
+        <div className="lg:col-span-6 space-y-5">
+          <form onSubmit={handleSubmit} className="cs-panel rounded overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-[#343840] bg-[#17191D] flex items-center justify-between gap-2">
+              <label
+                htmlFor="secret-detector-input"
+                className="font-mono text-[11px] uppercase tracking-wider text-[#A3A6AD]"
+              >
+                CONFIG_BUFFER // PASTE SNIPPET OR .ENV
+              </label>
+              <span className="font-mono text-[11px] text-[#747982]">
+                {lineCount} LINES • {codeInput.length} CHARS
+              </span>
+            </div>
 
-            <textarea
-              id="secret-detector-input"
-              value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value)}
-              rows={9}
-              placeholder="Paste .env content, JSON config, or source code..."
-              className="w-full p-3.5 rounded-xl border border-[#E3E9E3] bg-white text-[#202A24] text-xs sm:text-sm font-mono leading-relaxed placeholder:text-[#68736C]/70"
-            />
+            <div className="flex bg-[#101114] border-b border-[#343840]">
+              {/* Monospace Line Gutter */}
+              <div
+                aria-hidden="true"
+                className="py-3.5 px-3 select-none border-r border-[#343840] bg-[#17191D]/60 font-mono text-xs text-[#747982] text-right leading-relaxed min-w-[44px]"
+              >
+                {Array.from({ length: Math.min(Math.max(lineCount, 9), 24) }, (_, idx) => (
+                  <div key={idx}>{idx + 1}</div>
+                ))}
+              </div>
 
-            <div className="flex items-center justify-between gap-2">
+              <textarea
+                id="secret-detector-input"
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                rows={10}
+                placeholder="Paste .env content, JSON config, or source code..."
+                className="flex-1 p-3.5 bg-[#101114] text-[#F2F2F3] text-xs sm:text-sm font-mono leading-relaxed placeholder:text-[#747982] resize-y border-0 focus:shadow-none"
+              />
+            </div>
+
+            <div className="p-4 flex items-center justify-between gap-3 bg-[#1D2025]">
               <button
                 type="button"
                 onClick={() => {
@@ -105,24 +117,24 @@ export const SecretDetector: React.FC = () => {
                   setResult(null);
                   setSavedRecord(null);
                 }}
-                className="h-10 px-4 rounded-xl border border-[#E3E9E3] bg-white text-xs sm:text-sm font-semibold text-[#68736C] hover:text-[#202A24] hover:bg-[#F0F5F0] flex items-center gap-1.5 cursor-pointer"
+                className="h-10 px-4 rounded border border-[#343840] bg-[#17191D] text-xs font-medium text-[#A3A6AD] hover:text-[#F2F2F3] flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" /> Clear
               </button>
 
               <button
                 type="submit"
-                className="h-11 px-5 bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold rounded-xl transition-colors shadow-cs-tactile flex items-center gap-2 cursor-pointer"
+                className="h-10 px-5 bg-[#F2F2F3] hover:bg-white text-[#101114] text-sm font-semibold rounded transition-colors flex items-center gap-2 cursor-pointer"
               >
-                <span>Scan for Secrets</span>
+                <span>Scan Buffer</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </form>
 
           <div className="space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
-              Synthetic Test Snippets
+            <h3 className="font-mono text-xs uppercase tracking-wider text-[#747982]">
+              SYNTHETIC TEST BUFFERS
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {samples.map((s) => (
@@ -133,10 +145,10 @@ export const SecretDetector: React.FC = () => {
                     setCodeInput(s.text);
                     void runScan(s.text);
                   }}
-                  className="p-3.5 rounded-xl border border-[#E3E9E3] bg-white hover:border-[#477B60]/50 hover:bg-[#EFF6F0]/60 text-left transition-colors cursor-pointer space-y-1"
+                  className="p-3.5 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] hover:border-[#A8A0C8]/50 text-left transition-colors cursor-pointer space-y-1"
                 >
-                  <p className="text-xs sm:text-sm font-semibold text-[#202A24]">{s.label}</p>
-                  <p className="text-xs font-mono text-[#68736C] truncate">
+                  <p className="text-xs sm:text-sm font-semibold text-[#F2F2F3]">{s.label}</p>
+                  <p className="text-xs font-mono text-[#747982] truncate">
                     {s.text.split('\n')[0]}
                   </p>
                 </button>
@@ -145,8 +157,8 @@ export const SecretDetector: React.FC = () => {
           </div>
 
           {result && result.findings.length > 0 && (
-            <div className="p-4 rounded-xl bg-[#FDF0F0] border border-[#D65C5C]/35 flex items-start gap-2.5 text-xs sm:text-sm text-[#202A24]">
-              <ShieldAlert className="h-4 w-4 text-[#D65C5C] shrink-0 mt-0.5" />
+            <div className="p-4 rounded bg-[#D97878]/10 border border-[#D97878]/40 flex items-start gap-2.5 text-xs sm:text-sm text-[#F2F2F3]">
+              <ShieldAlert className="h-4 w-4 text-[#D97878] shrink-0 mt-0.5" />
               <span>
                 If any detected credential is real and was committed or shared, revoke and rotate it immediately at the issuing provider.
               </span>
@@ -158,13 +170,13 @@ export const SecretDetector: React.FC = () => {
           {result ? (
             <SecurityResultCard result={result} savedRecord={savedRecord} allowAiExplain={false} />
           ) : (
-            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
-              <SecretDetectorIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-base font-bold text-[#202A24]">
-                Awaiting Code or Config
+            <div className="cs-panel-deep border-dashed rounded p-12 text-center space-y-3">
+              <Code2 className="h-8 w-8 text-[#747982] mx-auto" />
+              <h3 className="font-display text-base font-semibold text-[#F2F2F3]">
+                Awaiting Source or Configuration Text
               </h3>
-              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
-                Paste text to locate hardcoded keys, tokens, or private key blocks with masked examples and line numbers.
+              <p className="text-sm text-[#A3A6AD] max-w-sm mx-auto leading-relaxed">
+                Paste code or environment variables to detect hardcoded secrets with line references and masked previews. Raw secrets are never saved or sent to Gemini.
               </p>
             </div>
           )}

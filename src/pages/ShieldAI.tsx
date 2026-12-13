@@ -9,12 +9,13 @@ import {
   FileBarChart2,
   ShieldAlert,
   X,
+  Bot,
 } from 'lucide-react';
 import { useSecurity } from '../context/SecurityContext';
 import { aiService } from '../services/ai/aiService';
 import type { ChatMessage } from '../services/ai/aiTypes';
-import { ShieldAiIllustration } from '../components/illustrations/CyberIllustrations';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 interface AssistantEntry {
   role: 'user' | 'model';
@@ -45,7 +46,7 @@ export const ShieldAI: React.FC = () => {
   const [messages, setMessages] = useState<AssistantEntry[]>(() => [
     {
       role: 'model',
-      text: 'I am ShieldAI, your cybersecurity assistant. Select any scan from your history or ask a question about suspicious indicators, technical terms, or report findings. Deterministic risk scores are always set by CyberShield’s rule engine.',
+      text: 'ShieldAI ready. Select any scan report from your history or ask about detected indicators, technical concepts, or remediation precautions. Risk scores remain determined exclusively by CyberShield’s deterministic engine.',
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -144,80 +145,69 @@ export const ShieldAI: React.FC = () => {
   );
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
-            <ShieldAiIllustration className="w-12 h-12" />
-          </div>
-          <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#31845B]">
-              AI-Assisted Explanations
-            </span>
-            <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-              ShieldAI Workspace
-            </h2>
-            <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
-              Powered by Google Gemini via secured Firebase Cloud Functions. Explains findings, terminology, and reports without altering deterministic risk assessments.
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setPrivacyWarning(null);
-            setMessages([
-              {
-                role: 'model',
-                text: 'Conversation reset. Select a scan report or ask a cybersecurity question.',
-                timestamp: new Date().toISOString(),
-              },
-            ]);
-          }}
-          className="h-10 px-4 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-xs sm:text-sm font-semibold text-[#68736C] hover:text-[#202A24] flex items-center gap-2 w-fit cursor-pointer shrink-0"
-        >
-          <Trash2 className="h-4 w-4" /> Clear Chat
-        </button>
-      </div>
+    <div className="max-w-7xl mx-auto space-y-6 text-left">
+      <ToolHeader
+        code="MOD_08 // GEMINI ASSIST LAYER"
+        title="ShieldAI Workspace"
+        subtitle="Powered by Google Gemini via secured Firebase Cloud Functions. Explains findings and terminology without fabricating telemetry or altering risk scores."
+        icon={<Bot className="h-5 w-5" />}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              setPrivacyWarning(null);
+              setMessages([
+                {
+                  role: 'model',
+                  text: 'Conversation reset. Select a scan report or ask a cybersecurity question.',
+                  timestamp: new Date().toISOString(),
+                },
+              ]);
+            }}
+            className="h-10 px-4 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] flex items-center gap-2 cursor-pointer"
+          >
+            <Trash2 className="h-4 w-4" /> Clear Chat
+          </button>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Context Selector */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="cs-card rounded-2xl p-5 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C] flex items-center gap-1.5">
-                <FileBarChart2 className="h-4 w-4 text-[#477B60]" />
+          <div className="cs-panel rounded p-5 space-y-3.5">
+            <div className="flex items-center justify-between border-b border-[#343840] pb-2.5">
+              <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#A3A6AD] flex items-center gap-1.5">
+                <FileBarChart2 className="h-4 w-4 text-[#A8A0C8]" />
                 <span>Scan Context</span>
               </h3>
               {selectedScanForAi && (
                 <button
                   type="button"
                   onClick={() => setSelectedScanForAi(null)}
-                  className="text-xs text-[#68736C] hover:text-[#202A24] flex items-center gap-1 cursor-pointer"
+                  className="font-mono text-xs text-[#747982] hover:text-[#F2F2F3] flex items-center gap-1 cursor-pointer"
                 >
-                  <X className="h-3.5 w-3.5" /> Detach
+                  <X className="h-3.5 w-3.5" /> DETACH
                 </button>
               )}
             </div>
 
             {selectedScanForAi ? (
-              <div className="p-3.5 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] space-y-1.5">
+              <div className="p-3.5 rounded bg-[#24272D] border border-[#A8A0C8]/45 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#202A24]">{selectedScanForAi.toolName}</span>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white border border-[#DDECE1] text-[#202A24]">
+                  <span className="text-xs font-semibold text-[#F2F2F3]">{selectedScanForAi.toolName}</span>
+                  <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded bg-[#101114] border border-[#343840] text-[#A8A0C8]">
                     {selectedScanForAi.riskLevel}
                   </span>
                 </div>
-                <p className="text-xs font-mono text-[#68736C] break-all">
+                <p className="text-xs font-mono text-[#A3A6AD] break-all">
                   {selectedScanForAi.inputSummary}
                 </p>
-                <p className="text-xs text-[#68736C]">
-                  {selectedScanForAi.findings.length} finding(s) • Score {selectedScanForAi.riskScore}/100
+                <p className="font-mono text-[11px] text-[#747982]">
+                  {selectedScanForAi.findings.length} finding(s) • SCORE {selectedScanForAi.riskScore}/100
                 </p>
               </div>
             ) : (
-              <p className="text-xs sm:text-sm text-[#68736C] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#A3A6AD] leading-relaxed">
                 Attach a URL, phishing, QR, or file scan below for contextual explanation. Password and secret scans are excluded for privacy.
               </p>
             )}
@@ -231,17 +221,17 @@ export const ShieldAI: React.FC = () => {
                       key={scan.id}
                       type="button"
                       onClick={() => setSelectedScanForAi(scan)}
-                      className={`w-full p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                      className={`w-full p-3 rounded border text-left transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#477B60] bg-[#EFF6F0]'
-                          : 'border-[#E3E9E3] bg-white hover:bg-[#F8FAF8]'
+                          ? 'border-[#A8A0C8] bg-[#24272D]'
+                          : 'border-[#343840] bg-[#17191D] hover:bg-[#1D2025]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#202A24] truncate">{scan.toolName}</span>
-                        <span className="text-[#68736C] shrink-0">{scan.riskScore}/100</span>
+                        <span className="font-semibold text-[#F2F2F3] truncate">{scan.toolName}</span>
+                        <span className="font-mono text-[#747982] shrink-0">{scan.riskScore}/100</span>
                       </div>
-                      <p className="text-xs font-mono text-[#68736C] truncate mt-0.5">
+                      <p className="text-xs font-mono text-[#A3A6AD] truncate mt-0.5">
                         {scan.inputSummary}
                       </p>
                     </button>
@@ -251,9 +241,9 @@ export const ShieldAI: React.FC = () => {
             )}
           </div>
 
-          <div className="cs-card rounded-2xl p-5 space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
-              Suggested Prompts
+          <div className="cs-panel rounded p-5 space-y-2.5">
+            <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#747982]">
+              SUGGESTED QUERIES
             </h3>
             <div className="space-y-2">
               {quickPrompts.map((prompt) => (
@@ -262,7 +252,7 @@ export const ShieldAI: React.FC = () => {
                   type="button"
                   disabled={isSending}
                   onClick={() => void sendMessage(prompt)}
-                  className="w-full p-3 rounded-xl bg-[#F8FAF8] hover:bg-[#EFF6F0] border border-[#E3E9E3] hover:border-[#DDECE1] text-left text-xs sm:text-sm text-[#202A24] transition-colors cursor-pointer"
+                  className="w-full p-3 rounded bg-[#17191D] hover:bg-[#24272D] border border-[#343840] hover:border-[#A8A0C8]/50 text-left text-xs sm:text-sm text-[#F2F2F3] transition-colors cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -271,62 +261,64 @@ export const ShieldAI: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Chat Workspace */}
-        <div className="lg:col-span-8 bg-white border border-[#E3E9E3] rounded-2xl shadow-cs-sm flex flex-col h-[600px] overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#E3E9E3] flex items-center justify-between bg-[#F8FAF8]">
-            <div className="flex items-center gap-2.5 text-sm font-bold text-[#202A24]">
-              <CyberShieldLogo size="sm" className="[&>div]:!h-6 [&>div]:!w-6 [&>div]:!rounded-md" />
+        {/* Right Solid Opaque Chat Workspace */}
+        <div className="lg:col-span-8 bg-[#1D2025] border border-[#343840] rounded shadow-space-panel flex flex-col h-[600px] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#343840] flex items-center justify-between bg-[#17191D]">
+            <div className="flex items-center gap-2.5 text-sm font-bold text-[#F2F2F3]">
+              <CyberShieldLogo size="sm" />
               <span>ShieldAI Security Analyst</span>
             </div>
-            <span className="text-xs text-[#68736C]">Never overrides risk engine</span>
+            <span className="font-mono text-[11px] uppercase text-[#747982]">
+              NEVER OVERRIDES RISK ENGINE
+            </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#F8FAF8]">
+          <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#101114]">
             {messages.map((msg, idx) => {
               const isModel = msg.role === 'model';
               return (
                 <div key={idx} className={`flex ${isModel ? 'justify-start' : 'justify-end'}`}>
                   <div className={`flex items-start gap-2.5 max-w-[85%] ${isModel ? '' : 'flex-row-reverse'}`}>
                     <div
-                      className={`p-2 rounded-xl shrink-0 border ${
+                      className={`p-2 rounded shrink-0 border ${
                         isModel
-                          ? 'bg-[#EFF6F0] border-[#DDECE1] text-[#477B60]'
-                          : 'bg-white border-[#E3E9E3] text-[#202A24]'
+                          ? 'bg-[#1D2025] border-[#343840] text-[#A8A0C8]'
+                          : 'bg-[#24272D] border-[#A8A0C8]/40 text-[#F2F2F3]'
                       }`}
                     >
                       {isModel ? (
-                        <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5 [&>div]:!rounded-md" />
+                        <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5" />
                       ) : (
-                        <UserIcon className="h-4 w-4 text-[#68736C]" />
+                        <UserIcon className="h-4 w-4 text-[#A3A6AD]" />
                       )}
                     </div>
 
                     <div className="space-y-2 min-w-0">
                       <div
-                        className={`px-4 py-3 rounded-2xl text-sm leading-relaxed break-words ${
+                        className={`px-4 py-3 rounded text-sm leading-relaxed break-words ${
                           isModel
-                            ? 'bg-[#EFF6F0] border border-[#DDECE1] text-[#202A24] rounded-tl-sm'
-                            : 'bg-white border border-[#E3E9E3] text-[#202A24] rounded-tr-sm shadow-cs-sm'
+                            ? 'bg-[#1D2025] border border-[#343840] text-[#F2F2F3]'
+                            : 'bg-[#24272D] border border-[#A8A0C8]/40 text-[#F2F2F3]'
                         }`}
                       >
                         <p className="whitespace-pre-line">{msg.text}</p>
-                        <div className="flex items-center justify-between gap-3 mt-2 text-xs text-[#68736C]">
+                        <div className="flex items-center justify-between gap-3 mt-2 font-mono text-[10px] text-[#747982]">
                           <span>{formatTime(msg.timestamp)}</span>
                           {isModel && msg.source && (
-                            <span className="font-medium">
-                              Source: {msg.source === 'gemini' ? 'Google Gemini' : 'Deterministic Fallback'}
+                            <span className="uppercase">
+                              SOURCE: {msg.source === 'gemini' ? 'GOOGLE_GEMINI' : 'FALLBACK_RULE_ENGINE'}
                             </span>
                           )}
                         </div>
                       </div>
 
                       {isModel && msg.recommendations && msg.recommendations.length > 0 && (
-                        <div className="p-3.5 rounded-xl bg-white border border-[#DDECE1] space-y-1">
-                          <span className="text-xs font-semibold text-[#31845B] flex items-center gap-1.5">
+                        <div className="p-3.5 rounded bg-[#17191D] border border-[#78B69A]/35 space-y-1">
+                          <span className="font-mono text-[10px] uppercase text-[#78B69A] flex items-center gap-1.5">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Precautions &amp; Recommendations
                           </span>
                           {msg.recommendations.map((r, i) => (
-                            <p key={i} className="text-xs sm:text-sm text-[#68736C]">
+                            <p key={i} className="text-xs sm:text-sm text-[#A3A6AD]">
                               • {r}
                             </p>
                           ))}
@@ -334,12 +326,12 @@ export const ShieldAI: React.FC = () => {
                       )}
 
                       {isModel && msg.immediateActions && msg.immediateActions.length > 0 && (
-                        <div className="p-3.5 rounded-xl bg-[#FDF0F0] border border-[#D65C5C]/35 space-y-1">
-                          <span className="text-xs font-semibold text-[#D65C5C] flex items-center gap-1.5">
+                        <div className="p-3.5 rounded bg-[#D97878]/10 border border-[#D97878]/40 space-y-1">
+                          <span className="font-mono text-[10px] uppercase text-[#D97878] flex items-center gap-1.5">
                             <AlertTriangle className="h-3.5 w-3.5" /> Immediate Actions
                           </span>
                           {msg.immediateActions.map((a, i) => (
-                            <p key={i} className="text-xs sm:text-sm text-[#202A24]">
+                            <p key={i} className="text-xs sm:text-sm text-[#F2F2F3]">
                               • {a}
                             </p>
                           ))}
@@ -352,17 +344,17 @@ export const ShieldAI: React.FC = () => {
             })}
 
             {isSending && (
-              <div className="flex items-center gap-2 text-sm text-[#68736C]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#477B60]" />
-                <span>Consulting ShieldAI...</span>
+              <div className="flex items-center gap-2 font-mono text-xs text-[#A3A6AD]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#A8A0C8]" />
+                <span>CONSULTING SHIELDAI...</span>
               </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
           {privacyWarning && (
-            <div className="mx-4 my-2 p-3 rounded-xl bg-[#FDF0F0] border border-[#D65C5C]/35 text-xs sm:text-sm text-[#202A24] flex items-start gap-2">
-              <ShieldAlert className="h-4 w-4 text-[#D65C5C] shrink-0 mt-0.5" />
+            <div className="mx-4 my-2 p-3 rounded bg-[#D97878]/10 border border-[#D97878]/45 text-xs sm:text-sm text-[#F2F2F3] flex items-start gap-2">
+              <ShieldAlert className="h-4 w-4 text-[#D97878] shrink-0 mt-0.5" />
               <span>{privacyWarning}</span>
             </div>
           )}
@@ -372,7 +364,7 @@ export const ShieldAI: React.FC = () => {
               e.preventDefault();
               void sendMessage(input);
             }}
-            className="p-3.5 border-t border-[#E3E9E3] flex items-end gap-2.5 bg-white"
+            className="p-3.5 border-t border-[#343840] flex items-end gap-2.5 bg-[#17191D]"
           >
             <label htmlFor="workspace-shield-ai-input" className="sr-only">
               Ask ShieldAI
@@ -393,15 +385,15 @@ export const ShieldAI: React.FC = () => {
                   void sendMessage(input);
                 }
               }}
-              placeholder="Ask ShieldAI about a finding, term, or security precaution... (Shift+Enter for new line)"
+              placeholder="Ask ShieldAI about a finding, term, or precaution... (Shift+Enter for new line)"
               disabled={isSending}
-              className="flex-1 min-h-[44px] max-h-[112px] px-4 py-2.5 rounded-xl border border-[#E3E9E3] bg-[#F8FAF8] text-[#202A24] text-sm placeholder:text-[#68736C]/70 resize-none"
+              className="flex-1 min-h-[44px] max-h-[112px] px-4 py-2.5 rounded border border-[#343840] bg-[#101114] text-[#F2F2F3] text-sm placeholder:text-[#747982] resize-none"
             />
             <button
               type="submit"
               disabled={isSending || !input.trim()}
               aria-label="Send message to ShieldAI"
-              className="h-11 px-4 bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-50 text-white rounded-xl transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer disabled:cursor-not-allowed shrink-0"
+              className="h-11 px-4 bg-[#F2F2F3] hover:bg-white disabled:opacity-45 text-[#101114] rounded transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer disabled:cursor-not-allowed shrink-0"
             >
               <Send className="h-4 w-4" />
               <span className="hidden sm:inline">Send</span>

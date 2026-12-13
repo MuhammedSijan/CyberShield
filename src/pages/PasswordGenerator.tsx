@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Copy, RefreshCw, Sliders, Check, Eye, EyeOff } from 'lucide-react';
+import { Copy, RefreshCw, Sliders, Check, Eye, EyeOff, Lock } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { generateSecurePassword } from '../services/securityEngine/passwordGenerator';
 import { analyzePasswordHealth } from '../services/securityEngine/passwordAnalyzer';
-import { PasswordGenIllustration } from '../components/illustrations/CyberIllustrations';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 interface GeneratedCandidate {
   value: string;
@@ -69,40 +69,88 @@ export const PasswordGenerator: React.FC = () => {
     }, 1800);
   };
 
+  const primary = candidates[0];
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
-          <PasswordGenIllustration className="w-12 h-12" />
+    <div className="max-w-6xl mx-auto space-y-6 text-left">
+      <ToolHeader
+        code="MOD_07 // CRYPTOGRAPHIC CSPRNG"
+        title="Secure Password Generator"
+        subtitle="Generates unpredictable passkeys locally via crypto.getRandomValues(). Generated strings remain strictly in browser memory."
+        icon={<Lock className="h-5 w-5" />}
+      />
+
+      {/* Primary Active Passkey Vault Spotlight */}
+      {primary && (
+        <div className="cs-hud-frame rounded p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-xs uppercase tracking-[0.16em] text-[#A8A0C8]">
+                PRIMARY_CANDIDATE // ACTIVE KEYSPACE
+              </span>
+              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#78B69A]/15 border border-[#78B69A]/40 text-[#78B69A]">
+                {primary.strengthLabel} (~{primary.entropyBits} bits)
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setRevealPasswords((prev) => !prev)}
+              className="font-mono text-xs text-[#A3A6AD] hover:text-[#F2F2F3] flex items-center gap-1.5 cursor-pointer"
+            >
+              {revealPasswords ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              <span>{revealPasswords ? 'MASK' : 'REVEAL'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex-1 px-4 py-3.5 rounded bg-[#101114] border border-[#343840] font-mono text-base sm:text-lg font-semibold text-[#F2F2F3] break-all select-all">
+              {revealPasswords ? primary.value : '•'.repeat(Math.min(primary.value.length, 28))}
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleCopy(0, primary.value)}
+                className={`h-12 px-5 rounded border text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                  primary.copied
+                    ? 'bg-[#78B69A]/15 border-[#78B69A] text-[#78B69A]'
+                    : 'bg-[#1D2025] border-[#343840] hover:bg-[#24272D] text-[#F2F2F3]'
+                }`}
+              >
+                {primary.copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                <span>{primary.copied ? 'Copied' : 'Copy'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => generatePool(false)}
+                className="h-12 px-5 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>Regenerate</span>
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#31845B]">
-            Cryptographic PRNG
-          </span>
-          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-            Secure Password Generator
-          </h2>
-          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
-            Generates unpredictable passwords locally using crypto.getRandomValues(). Generated passwords are never stored in Firestore or sent to Gemini.
-          </p>
-        </div>
-      </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        <div className="md:col-span-5 cs-card rounded-2xl p-6 space-y-5">
-          <div className="flex items-center gap-2 pb-3 border-b border-[#E3E9E3]">
-            <Sliders className="h-4 w-4 text-[#477B60]" />
-            <h3 className="font-display text-base font-bold text-[#202A24]">
-              Configuration
+        {/* Controls */}
+        <div className="md:col-span-5 cs-panel rounded p-6 space-y-5">
+          <div className="flex items-center gap-2 pb-3 border-b border-[#343840]">
+            <Sliders className="h-4 w-4 text-[#A8A0C8]" />
+            <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#F2F2F3]">
+              Keyspace Controls
             </h3>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs sm:text-sm font-semibold">
-              <label htmlFor="pwd-gen-length" className="text-[#202A24]">
-                Password Length
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs sm:text-sm font-medium">
+              <label htmlFor="pwd-gen-length" className="text-[#F2F2F3]">
+                Character Length
               </label>
-              <span className="font-mono text-[#477B60] bg-[#EFF6F0] border border-[#DDECE1] px-2.5 py-0.5 rounded-full">
+              <span className="font-mono text-xs text-[#A8A0C8] bg-[#17191D] border border-[#343840] px-2.5 py-0.5 rounded">
                 {length} chars
               </span>
             </div>
@@ -113,16 +161,16 @@ export const PasswordGenerator: React.FC = () => {
               max={64}
               value={length}
               onChange={(e) => setLength(Number(e.target.value))}
-              className="w-full accent-[#477B60] cursor-pointer"
+              className="w-full accent-[#A8A0C8] cursor-pointer"
             />
-            <div className="flex justify-between text-xs text-[#68736C]">
+            <div className="flex justify-between font-mono text-[10px] text-[#747982]">
               <span>8</span>
-              <span>16 recommended</span>
+              <span>16 RECOMMENDED</span>
               <span>64</span>
             </div>
           </div>
 
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-sm pt-1">
             {[
               { label: 'Uppercase Letters (A-Z)', checked: includeUpper, onChange: setIncludeUpper },
               { label: 'Lowercase Letters (a-z)', checked: includeLower, onChange: setIncludeLower },
@@ -130,77 +178,65 @@ export const PasswordGenerator: React.FC = () => {
               { label: 'Symbols (!@#$...)', checked: includeSymbols, onChange: setIncludeSymbols },
               { label: 'Exclude Ambiguous (0, O, 1, l, I)', checked: excludeAmbiguous, onChange: setExcludeAmbiguous },
             ].map((opt) => (
-              <label key={opt.label} className="flex items-center justify-between cursor-pointer text-[#202A24]">
+              <label key={opt.label} className="flex items-center justify-between cursor-pointer text-[#A3A6AD] hover:text-[#F2F2F3]">
                 <span>{opt.label}</span>
                 <input
                   type="checkbox"
                   checked={opt.checked}
                   onChange={(e) => opt.onChange(e.target.checked)}
-                  className="rounded border-[#E3E9E3] accent-[#477B60] h-4 w-4"
+                  className="rounded border-[#343840] accent-[#A8A0C8] h-4 w-4"
                 />
               </label>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={() => generatePool(false)}
-            className="w-full h-11 bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold rounded-xl transition-colors shadow-cs-tactile flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <RefreshCw className="h-4 w-4" />
-            <span>Generate New Passwords</span>
-          </button>
         </div>
 
-        <div className="md:col-span-7 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
-              Generated Passwords
+        {/* Alternative Generated Candidates */}
+        <div className="md:col-span-7 cs-panel rounded p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-[#343840] pb-3">
+            <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#A3A6AD]">
+              Candidate Pool
             </h3>
-            <button
-              type="button"
-              onClick={() => setRevealPasswords((prev) => !prev)}
-              className="text-xs sm:text-sm font-semibold text-[#477B60] hover:underline flex items-center gap-1.5 cursor-pointer"
-            >
-              {revealPasswords ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              <span>{revealPasswords ? 'Mask Values' : 'Reveal Values'}</span>
-            </button>
+            <span className="font-mono text-[11px] text-[#747982]">EPHEMERAL SESSION</span>
           </div>
 
-          <div className="space-y-3">
-            {candidates.map((item, idx) => (
-              <div
-                key={idx}
-                className="cs-card p-4 rounded-xl flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="font-semibold text-[#31845B]">{item.strengthLabel}</span>
-                    <span className="text-[#68736C] font-mono">• ~{item.entropyBits} bits</span>
-                  </div>
-                  <p className="font-mono text-sm font-semibold text-[#202A24] truncate select-all">
-                    {revealPasswords ? item.value : '•'.repeat(Math.min(item.value.length, 24))}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleCopy(idx, item.value)}
-                  className={`h-9 px-3.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
-                    item.copied
-                      ? 'bg-[#EFF6F0] border-[#31845B] text-[#246646]'
-                      : 'border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-[#202A24]'
-                  }`}
+          <div className="space-y-2.5">
+            {candidates.slice(1).map((item, idx) => {
+              const realIdx = idx + 1;
+              return (
+                <div
+                  key={realIdx}
+                  className="p-3.5 rounded bg-[#17191D] border border-[#343840] flex items-center justify-between gap-3"
                 >
-                  {item.copied ? <Check className="h-4 w-4 text-[#31845B]" /> : <Copy className="h-4 w-4" />}
-                  <span>{item.copied ? 'Copied' : 'Copy'}</span>
-                </button>
-              </div>
-            ))}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      <span className="text-[#78B69A]">{item.strengthLabel}</span>
+                      <span className="text-[#747982]">• ~{item.entropyBits} bits</span>
+                    </div>
+                    <p className="font-mono text-sm font-semibold text-[#F2F2F3] truncate select-all">
+                      {revealPasswords ? item.value : '•'.repeat(Math.min(item.value.length, 24))}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(realIdx, item.value)}
+                    className={`h-9 px-3.5 rounded border text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+                      item.copied
+                        ? 'bg-[#78B69A]/15 border-[#78B69A] text-[#78B69A]'
+                        : 'border-[#343840] bg-[#1D2025] hover:bg-[#24272D] text-[#F2F2F3]'
+                    }`}
+                  >
+                    {item.copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{item.copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
-          <div className="p-4 rounded-xl bg-[#F0F5F0] border border-[#E3E9E3] text-xs sm:text-sm text-[#68736C]">
-            Generated passwords remain strictly in your browser memory and are never saved in scan history or transmitted to external services.
+          <div className="p-3.5 rounded bg-[#101114] border border-[#343840] text-xs text-[#747982]">
+            Generated credentials exist only in local browser memory and are never saved in scan history or sent to Gemini.
           </div>
         </div>
       </div>

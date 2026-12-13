@@ -9,14 +9,15 @@ import {
   AlertTriangle,
   ChevronRight,
   ShieldAlert,
+  FileBarChart2,
 } from 'lucide-react';
 import { useSecurity, type ScanRecord } from '../context/SecurityContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../hooks/useToast';
 import { generatePDFReport } from '../utils/pdfReport';
-import { ReportsIllustration } from '../components/illustrations/CyberIllustrations';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
 import { SelectMenu } from '../components/common/SelectMenu';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 const TOOL_FILTER_OPTIONS = [
   { value: 'all', label: 'All Security Tools' },
@@ -91,14 +92,14 @@ export const SecurityReports: React.FC = () => {
     switch (level) {
       case 'Confirmed malicious':
       case 'High risk':
-        return 'text-[#B83B3B] bg-[#FDF0F0] border-[#D65C5C]/35';
+        return 'text-[#D97878] bg-[#D97878]/12 border-[#D97878]/40';
       case 'Suspicious':
-        return 'text-[#9A681E] bg-[#FDF6EA] border-[#C58A35]/35';
+        return 'text-[#D9B16F] bg-[#D9B16F]/12 border-[#D9B16F]/40';
       case 'Inconclusive':
       case 'Analysis failed':
-        return 'text-[#68736C] bg-[#F0F5F0] border-[#E3E9E3]';
+        return 'text-[#A3A6AD] bg-[#17191D] border-[#343840]';
       default:
-        return 'text-[#246646] bg-[#EFF6F0] border-[#DDECE1]';
+        return 'text-[#78B69A] bg-[#78B69A]/12 border-[#78B69A]/40';
     }
   };
 
@@ -137,70 +138,59 @@ export const SecurityReports: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
-            <ReportsIllustration className="w-12 h-12" />
-          </div>
-          <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#477B60]">
-              Audit History &amp; Export
-            </span>
-            <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-              Security Reports &amp; History
-            </h2>
-            <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
-              Search, filter, inspect findings and limitations, or export PDF reports. Raw passwords and API secrets are never stored.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            disabled={filteredScans.length === 0}
-            onClick={() => generatePDFReport(filteredScans, user)}
-            className="h-11 px-4 rounded-xl bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-50 text-white text-sm font-semibold shadow-cs-tactile flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Download className="h-4 w-4" />
-            <span>Export PDF ({filteredScans.length})</span>
-          </button>
-
-          {scans.length > 0 && (
+      <ToolHeader
+        code="MOD_09 // FORENSIC ARCHIVE"
+        title="Security Reports & History"
+        subtitle="Audit recorded inspections, inspect findings and analysis limitations, or export redacted PDF dossiers. Raw passwords and secrets are never persisted."
+        icon={<FileBarChart2 className="h-5 w-5" />}
+        rightSlot={
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={handleClearAll}
-              className="h-11 px-4 rounded-xl border border-[#D65C5C]/40 bg-white text-[#D65C5C] hover:bg-[#FDF0F0] text-sm font-semibold flex items-center gap-2 cursor-pointer"
+              disabled={filteredScans.length === 0}
+              onClick={() => generatePDFReport(filteredScans, user)}
+              className="h-10 px-4 rounded bg-[#F2F2F3] hover:bg-white disabled:opacity-50 text-[#101114] text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
             >
-              <Trash2 className="h-4 w-4" />
-              <span>Clear History</span>
+              <Download className="h-4 w-4" />
+              <span>Export PDF ({filteredScans.length})</span>
             </button>
-          )}
-        </div>
-      </div>
+
+            {scans.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="h-10 px-4 rounded border border-[#D97878]/40 bg-[#17191D] text-[#D97878] hover:bg-[#D97878]/10 text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Clear History</span>
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {historyError && (
-        <div className="p-4 rounded-xl bg-[#FDF0F0] border border-[#D65C5C]/35 text-sm text-[#202A24] flex items-center gap-2.5">
-          <AlertTriangle className="h-4 w-4 text-[#D65C5C] shrink-0" />
+        <div className="p-4 rounded bg-[#D97878]/10 border border-[#D97878]/40 text-sm text-[#F2F2F3] flex items-center gap-2.5">
+          <AlertTriangle className="h-4 w-4 text-[#D97878] shrink-0" />
           <span>{historyError}</span>
         </div>
       )}
 
-      {/* Search & Custom Accessible Dropdown Filters */}
-      <div className="cs-card rounded-2xl p-4 grid grid-cols-1 md:grid-cols-12 gap-3 relative z-20">
+      {/* Search & Custom Filter Bar */}
+      <div className="cs-panel rounded p-4 grid grid-cols-1 md:grid-cols-12 gap-3 relative z-20">
         <div className="md:col-span-6 relative">
-          <label htmlFor="report-search" className="block text-xs font-medium text-[#68736C] mb-1.5">
-            Search Reports
+          <label htmlFor="report-search" className="block font-mono text-[11px] uppercase tracking-wider text-[#747982] mb-1.5">
+            Search Archive
           </label>
           <div className="relative">
-            <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[#68736C]" />
+            <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[#747982]" />
             <input
               id="report-search"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search target summary, tool, or finding..."
-              className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24] placeholder:text-[#68736C]/70"
+              className="w-full h-11 pl-10 pr-3.5 rounded border border-[#343840] bg-[#101114] text-sm text-[#F2F2F3] placeholder:text-[#747982]"
             />
           </div>
         </div>
@@ -231,24 +221,24 @@ export const SecurityReports: React.FC = () => {
       {historyLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-20 rounded-2xl cs-card animate-pulse" />
+            <div key={n} className="h-20 rounded cs-panel animate-pulse" />
           ))}
         </div>
       ) : filteredScans.length === 0 ? (
-        <div className="cs-card border-dashed rounded-2xl p-12 text-center space-y-3">
-          <ReportsIllustration className="w-14 h-14 mx-auto" />
-          <h3 className="font-display text-base font-bold text-[#202A24]">
-            {scans.length === 0 ? 'No Security Reports Yet' : 'No Reports Match Current Filters'}
+        <div className="cs-panel-deep border-dashed rounded p-12 text-center space-y-3">
+          <FileBarChart2 className="h-8 w-8 text-[#747982] mx-auto" />
+          <h3 className="font-display text-base font-semibold text-[#F2F2F3]">
+            {scans.length === 0 ? 'No Security Reports Recorded' : 'No Reports Match Current Filters'}
           </h3>
-          <p className="text-sm text-[#68736C] max-w-md mx-auto leading-relaxed">
+          <p className="text-sm text-[#A3A6AD] max-w-md mx-auto leading-relaxed">
             {scans.length === 0
-              ? 'Run an analysis in any tool from the Security Hub to generate your first persisted audit report.'
+              ? 'Run an analysis in any tool from the Security Hub to generate your first persisted audit dossier.'
               : 'Adjust your search query or filter criteria.'}
           </p>
           {scans.length === 0 && (
             <Link
               to="/hub"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-sm font-semibold"
             >
               Go to Security Hub
             </Link>
@@ -256,8 +246,8 @@ export const SecurityReports: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* History List */}
-          <div className="lg:col-span-5 space-y-2.5 max-h-[700px] overflow-y-auto pr-1">
+          {/* Left Investigation Log */}
+          <div className="lg:col-span-5 space-y-2 max-h-[720px] overflow-y-auto pr-1">
             {filteredScans.map((scan) => {
               const isSelected = activeReport?.id === scan.id;
               return (
@@ -265,55 +255,53 @@ export const SecurityReports: React.FC = () => {
                   key={scan.id}
                   type="button"
                   onClick={() => setSelectedReport(scan)}
-                  className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer space-y-2 ${
+                  className={`w-full p-4 rounded border text-left transition-all cursor-pointer space-y-2 ${
                     isSelected
-                      ? 'bg-[#EFF6F0] border-[#477B60] shadow-cs-sm'
-                      : 'bg-white border-[#E3E9E3] hover:border-[#477B60]/45 hover:bg-[#F8FAF8]'
+                      ? 'bg-[#24272D] border-[#A8A0C8] shadow-space-panel'
+                      : 'bg-[#17191D] border-[#343840] hover:border-[#A8A0C8]/45 hover:bg-[#1D2025]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-bold text-[#202A24] truncate">
+                    <span className="font-display text-sm font-semibold text-[#F2F2F3] truncate">
                       {scan.toolName}
                     </span>
                     <span
-                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${getRiskBadgeClass(
+                      className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded border uppercase shrink-0 ${getRiskBadgeClass(
                         scan.riskLevel
                       )}`}
                     >
                       {scan.riskLevel}
                     </span>
                   </div>
-                  <p className="text-xs font-mono text-[#68736C] truncate">
-                    {scan.inputSummary}
-                  </p>
-                  <div className="flex items-center justify-between text-xs text-[#68736C]">
+                  <p className="text-xs font-mono text-[#A3A6AD] truncate">{scan.inputSummary}</p>
+                  <div className="flex items-center justify-between font-mono text-[11px] text-[#747982]">
                     <span>{new Date(scan.timestamp).toLocaleString()}</span>
-                    <span className="font-medium text-[#202A24]">Score: {scan.riskScore}/100</span>
+                    <span className="text-[#F2F2F3]">SCORE {scan.riskScore}/100</span>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          {/* Report Inspector */}
+          {/* Right Forensic Report Inspector */}
           {activeReport && (
-            <div className="lg:col-span-7 cs-card rounded-2xl p-6 space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E3E9E3] pb-4">
+            <div className="lg:col-span-7 cs-hud-frame rounded p-6 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#343840] pb-4">
                 <div className="space-y-1">
-                  <span className="text-xs font-mono font-medium uppercase tracking-wider text-[#68736C]">
-                    Report ID: {activeReport.id}
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#747982]">
+                    AUDIT_ID // {activeReport.id}
                   </span>
-                  <h3 className="font-display text-xl font-bold text-[#202A24]">
+                  <h3 className="font-display text-xl font-bold text-[#F2F2F3]">
                     {activeReport.toolName}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#68736C]">
+                  <p className="font-mono text-xs text-[#747982]">
                     {new Date(activeReport.timestamp).toLocaleString()}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <span
-                    className={`text-xs sm:text-sm font-semibold px-3 py-1 rounded-full border ${getRiskBadgeClass(
+                    className={`font-mono text-xs font-semibold px-3 py-1 rounded border uppercase ${getRiskBadgeClass(
                       activeReport.riskLevel
                     )}`}
                   >
@@ -324,7 +312,7 @@ export const SecurityReports: React.FC = () => {
                     onClick={() => void handleDeleteOne(activeReport.id)}
                     aria-label="Delete this report"
                     title="Delete report"
-                    className="p-2 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#FDF0F0] text-[#68736C] hover:text-[#D65C5C] cursor-pointer transition-colors"
+                    className="p-2 rounded border border-[#343840] bg-[#1D2025] hover:bg-[#D97878]/15 text-[#747982] hover:text-[#D97878] cursor-pointer transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -332,30 +320,32 @@ export const SecurityReports: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[#747982]">
                   Redacted Input Summary
                 </span>
-                <p className="p-3.5 rounded-xl bg-[#F8FAF8] border border-[#E3E9E3] font-mono text-xs text-[#202A24] break-all">
+                <p className="p-3.5 rounded bg-[#101114] border border-[#343840] font-mono text-xs text-[#F2F2F3] break-all">
                   {activeReport.inputSummary}
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F0F5F0] border border-[#E3E9E3] flex items-start gap-3 text-sm">
-                <Globe className="h-4 w-4 text-[#477B60] shrink-0 mt-0.5" />
+              <div className="p-4 rounded bg-[#1D2025] border border-[#343840] flex items-start gap-3 text-sm">
+                <Globe className="h-4 w-4 text-[#8B9DB4] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <span className="font-semibold text-[#202A24] block">External Lookup Status</span>
-                  <span className="text-xs sm:text-sm text-[#68736C]">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#747982] block">
+                    External Lookup Status
+                  </span>
+                  <span className="text-xs sm:text-sm text-[#A3A6AD]">
                     {activeReport.externalVerificationStatus}
                   </span>
                 </div>
               </div>
 
               <div className="space-y-2.5">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
+                <h4 className="font-mono text-xs uppercase tracking-[0.14em] text-[#747982]">
                   Findings &amp; Evidence ({activeReport.findings.length})
                 </h4>
                 {activeReport.findings.length === 0 ? (
-                  <p className="text-sm text-[#68736C]">
+                  <p className="text-sm text-[#A3A6AD]">
                     No findings flagged during this inspection.
                   </p>
                 ) : (
@@ -363,23 +353,23 @@ export const SecurityReports: React.FC = () => {
                     {activeReport.findings.map((f, idx) => (
                       <div
                         key={`${f.id}-${idx}`}
-                        className="p-4 rounded-xl bg-[#F8FAF8] border border-[#E3E9E3] space-y-1.5"
+                        className="p-4 rounded bg-[#101114] border border-[#343840] space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-[#202A24] flex items-center gap-2">
-                            <ShieldAlert className="h-4 w-4 text-[#477B60] shrink-0" />
+                          <span className="text-sm font-semibold text-[#F2F2F3] flex items-center gap-2">
+                            <ShieldAlert className="h-4 w-4 text-[#A8A0C8] shrink-0" />
                             {f.title}
                           </span>
-                          <span className="text-xs font-semibold uppercase px-2.5 py-0.5 rounded-full bg-white border border-[#E3E9E3] text-[#68736C]">
+                          <span className="font-mono text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded bg-[#1D2025] border border-[#343840] text-[#A3A6AD]">
                             {f.severity}
                           </span>
                         </div>
-                        <p className="text-xs sm:text-sm text-[#68736C] leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#A3A6AD] leading-relaxed">
                           {f.description}
                         </p>
                         {f.evidence && (
-                          <p className="text-xs font-mono text-[#68736C] break-all pt-0.5">
-                            Evidence: <span className="text-[#477B60]">{f.evidence}</span>
+                          <p className="text-xs font-mono text-[#747982] break-all pt-0.5">
+                            EVIDENCE: <span className="text-[#A8A0C8]">{f.evidence}</span>
                           </p>
                         )}
                       </div>
@@ -390,13 +380,13 @@ export const SecurityReports: React.FC = () => {
 
               {activeReport.recommendedActions.length > 0 && (
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
+                  <h4 className="font-mono text-xs uppercase tracking-[0.14em] text-[#747982]">
                     Recommendations
                   </h4>
                   <div className="space-y-1.5">
                     {activeReport.recommendedActions.map((rec, i) => (
-                      <p key={i} className="text-sm text-[#202A24] flex items-start gap-2">
-                        <ChevronRight className="h-4 w-4 text-[#477B60] shrink-0 mt-0.5" />
+                      <p key={i} className="text-xs sm:text-sm text-[#F2F2F3] flex items-start gap-2">
+                        <ChevronRight className="h-4 w-4 text-[#A8A0C8] shrink-0 mt-0.5" />
                         <span>{rec}</span>
                       </p>
                     ))}
@@ -405,11 +395,11 @@ export const SecurityReports: React.FC = () => {
               )}
 
               {activeReport.analysisLimitations.length > 0 && (
-                <div className="p-4 rounded-xl bg-[#F0F5F0] border border-[#E3E9E3] space-y-1.5">
-                  <span className="text-xs font-semibold text-[#68736C] flex items-center gap-1.5">
-                    <Info className="h-4 w-4 text-[#477B9E]" /> Analysis Limitations
+                <div className="p-4 rounded bg-[#1D2025] border border-[#343840] space-y-1.5">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#747982] flex items-center gap-1.5">
+                    <Info className="h-3.5 w-3.5 text-[#8B9DB4]" /> Analysis Limitations
                   </span>
-                  <ul className="list-disc list-inside text-xs sm:text-sm text-[#68736C] space-y-1">
+                  <ul className="list-disc list-inside text-xs text-[#A3A6AD] space-y-1">
                     {activeReport.analysisLimitations.map((l, i) => (
                       <li key={i}>{l}</li>
                     ))}
@@ -417,11 +407,11 @@ export const SecurityReports: React.FC = () => {
                 </div>
               )}
 
-              <div className="pt-4 border-t border-[#E3E9E3] flex flex-wrap justify-between items-center gap-3">
+              <div className="pt-4 border-t border-[#343840] flex flex-wrap justify-between items-center gap-3">
                 <button
                   type="button"
                   onClick={() => generatePDFReport([activeReport], user)}
-                  className="h-10 px-4 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-sm font-semibold text-[#202A24] flex items-center gap-2 cursor-pointer"
+                  className="h-10 px-4 rounded border border-[#343840] bg-[#1D2025] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#F2F2F3] flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="h-4 w-4" /> Export Single PDF
                 </button>
@@ -430,9 +420,9 @@ export const SecurityReports: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleExplainWithAi(activeReport)}
-                    className="h-10 px-4 rounded-xl bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer"
+                    className="h-10 px-4 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer"
                   >
-                    <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5 [&>div]:!rounded-md" />
+                    <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5 [&>div_svg]:text-[#101114]" />
                     <span>Explain in ShieldAI</span>
                   </button>
                 )}

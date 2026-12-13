@@ -37,14 +37,13 @@ function formatTime(iso?: string): string {
 }
 
 function renderFormattedText(text: string): React.ReactNode {
-  // Split inline code (`...`) safely without using HTML injection
   const segments = text.split(/(`[^`]+`)/g);
   return segments.map((seg, i) => {
     if (seg.startsWith('`') && seg.endsWith('`') && seg.length > 2) {
       return (
         <code
           key={i}
-          className="font-mono text-xs px-1.5 py-0.5 rounded bg-white/80 border border-[#DDECE1] text-[#202A24] break-all"
+          className="font-mono text-xs px-1.5 py-0.5 rounded bg-[#101114] border border-[#343840] text-[#A8A0C8] break-all"
         >
           {seg.slice(1, -1)}
         </code>
@@ -69,7 +68,7 @@ export const FloatingShieldAI: React.FC = () => {
   const [messages, setMessages] = useState<FloatingEntry[]>(() => [
     {
       role: 'model',
-      text: 'Hello! I am ShieldAI. Ask me about cybersecurity concepts or why a scan was flagged—I use findings from your active report without overriding CyberShield’s deterministic risk engine.',
+      text: 'ShieldAI online. Ask about security concepts or why a scan was flagged—explanations reference your active report without overriding CyberShield’s deterministic risk engine.',
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -155,7 +154,7 @@ export const FloatingShieldAI: React.FC = () => {
       ]);
     } catch {
       setErrorBanner(
-        'Could not reach the ShieldAI Gemini backend right now. All local security analyzers remain fully functional.'
+        'Could not reach the ShieldAI Gemini backend right now. All local security analyzers remain operational.'
       );
     } finally {
       setIsSending(false);
@@ -192,20 +191,20 @@ export const FloatingShieldAI: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.97 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            className={`w-[calc(100vw-2rem)] sm:w-[410px] bg-white border border-[#E3E9E3] rounded-2xl shadow-cs-md overflow-hidden flex flex-col ${
+            className={`w-[calc(100vw-2rem)] sm:w-[410px] bg-[#1D2025] border border-[#343840] rounded shadow-space-elevated overflow-hidden flex flex-col ${
               isMinimized ? 'h-auto' : 'h-[min(560px,calc(100vh-7.5rem))]'
             }`}
           >
-            {/* Solid Header */}
-            <div className="px-4 py-3 bg-[#F8FAF8] border-b border-[#E3E9E3] flex items-center justify-between gap-2 shrink-0">
+            {/* Solid Opaque Dark Header */}
+            <div className="px-4 py-3 bg-[#17191D] border-b border-[#343840] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <CyberShieldLogo size="sm" className="[&>div]:!h-8 [&>div]:!w-8" />
+                <CyberShieldLogo size="sm" />
                 <div className="min-w-0 text-left">
-                  <h2 className="font-display text-sm font-bold text-[#202A24] truncate">
+                  <h2 className="font-display text-sm font-bold text-[#F2F2F3] truncate">
                     ShieldAI Assistant
                   </h2>
-                  <p className="text-xs font-medium text-[#31845B] truncate">
-                    AI-Assisted Explanations
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#A8A0C8] truncate">
+                    GEMINI_ASSIST // NON-AUTHORITATIVE
                   </p>
                 </div>
               </div>
@@ -225,7 +224,7 @@ export const FloatingShieldAI: React.FC = () => {
                   }}
                   aria-label="Clear ShieldAI conversation"
                   title="Clear chat"
-                  className="p-1.5 rounded-lg text-[#68736C] hover:text-[#202A24] hover:bg-[#F0F5F0] cursor-pointer transition-colors"
+                  className="p-1.5 rounded text-[#747982] hover:text-[#F2F2F3] hover:bg-[#24272D] cursor-pointer transition-colors"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -234,7 +233,7 @@ export const FloatingShieldAI: React.FC = () => {
                   onClick={() => setIsMinimized((prev) => !prev)}
                   aria-label={isMinimized ? 'Expand ShieldAI panel' : 'Minimize ShieldAI panel'}
                   title={isMinimized ? 'Expand' : 'Minimize'}
-                  className="p-1.5 rounded-lg text-[#68736C] hover:text-[#202A24] hover:bg-[#F0F5F0] cursor-pointer transition-colors"
+                  className="p-1.5 rounded text-[#747982] hover:text-[#F2F2F3] hover:bg-[#24272D] cursor-pointer transition-colors"
                 >
                   {isMinimized ? <Maximize2 className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
                 </button>
@@ -243,7 +242,7 @@ export const FloatingShieldAI: React.FC = () => {
                   onClick={() => setIsAiDrawerOpen(false)}
                   aria-label="Close ShieldAI panel"
                   title="Close"
-                  className="p-1.5 rounded-lg text-[#68736C] hover:text-[#202A24] hover:bg-[#F0F5F0] cursor-pointer transition-colors"
+                  className="p-1.5 rounded text-[#747982] hover:text-[#F2F2F3] hover:bg-[#24272D] cursor-pointer transition-colors"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -253,16 +252,16 @@ export const FloatingShieldAI: React.FC = () => {
             {!isMinimized && (
               <>
                 {/* Active Report Context Strip */}
-                <div className="px-4 py-2.5 bg-[#EFF6F0] border-b border-[#DDECE1] text-xs flex items-center justify-between gap-2 shrink-0">
+                <div className="px-4 py-2.5 bg-[#24272D] border-b border-[#343840] text-xs flex items-center justify-between gap-2 shrink-0">
                   {selectedScanForAi ? (
                     <>
                       <div className="flex items-center gap-2 min-w-0 text-left">
-                        <FileBarChart2 className="h-4 w-4 text-[#477B60] shrink-0" />
+                        <FileBarChart2 className="h-4 w-4 text-[#A8A0C8] shrink-0" />
                         <div className="min-w-0">
-                          <span className="font-semibold text-[#202A24] block truncate">
-                            Context: {selectedScanForAi.toolName} ({selectedScanForAi.riskLevel})
+                          <span className="font-semibold text-[#F2F2F3] block truncate">
+                            {selectedScanForAi.toolName} ({selectedScanForAi.riskLevel})
                           </span>
-                          <span className="font-mono text-xs text-[#68736C] block truncate">
+                          <span className="font-mono text-[11px] text-[#A3A6AD] block truncate">
                             {selectedScanForAi.inputSummary}
                           </span>
                         </div>
@@ -272,14 +271,14 @@ export const FloatingShieldAI: React.FC = () => {
                         onClick={() => setSelectedScanForAi(null)}
                         aria-label="Detach scan context"
                         title="Detach context"
-                        className="p-1 rounded-md text-[#68736C] hover:text-[#202A24] hover:bg-white shrink-0 cursor-pointer"
+                        className="p-1 rounded text-[#747982] hover:text-[#F2F2F3] hover:bg-[#1D2025] shrink-0 cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
                     </>
                   ) : (
                     <div className="flex items-center justify-between w-full gap-2">
-                      <span className="text-[#68736C] truncate">
+                      <span className="text-[#A3A6AD] truncate">
                         {scans.length > 0
                           ? 'No scan attached. Open Reports to attach.'
                           : 'General cybersecurity Q&A mode.'}
@@ -287,16 +286,16 @@ export const FloatingShieldAI: React.FC = () => {
                       <Link
                         to="/shield-ai"
                         onClick={() => setIsAiDrawerOpen(false)}
-                        className="font-semibold text-[#477B60] hover:underline shrink-0"
+                        className="font-mono text-[11px] uppercase text-[#A8A0C8] hover:text-[#F2F2F3] shrink-0"
                       >
-                        Full View
+                        FULL VIEW →
                       </Link>
                     </div>
                   )}
                 </div>
 
-                {/* Solid Opaque Conversation Area */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#F8FAF8]">
+                {/* Solid Opaque Dark Conversation Area */}
+                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#101114]">
                   {messages.map((msg, idx) => {
                     const isModel = msg.role === 'model';
                     return (
@@ -307,45 +306,45 @@ export const FloatingShieldAI: React.FC = () => {
                           }`}
                         >
                           <div
-                            className={`p-1.5 rounded-lg shrink-0 mt-0.5 border ${
+                            className={`p-1.5 rounded shrink-0 mt-0.5 border ${
                               isModel
-                                ? 'bg-[#EFF6F0] border-[#DDECE1] text-[#477B60]'
-                                : 'bg-white border-[#E3E9E3] text-[#202A24]'
+                                ? 'bg-[#1D2025] border-[#343840] text-[#A8A0C8]'
+                                : 'bg-[#24272D] border-[#A8A0C8]/40 text-[#F2F2F3]'
                             }`}
                           >
                             {isModel ? (
-                              <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5 [&>div]:!rounded-md" />
+                              <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5" />
                             ) : (
-                              <UserIcon className="h-4 w-4 text-[#68736C]" />
+                              <UserIcon className="h-4 w-4 text-[#A3A6AD]" />
                             )}
                           </div>
 
                           <div className="space-y-2 min-w-0">
                             <div
-                              className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed text-left break-words ${
+                              className={`px-3.5 py-2.5 rounded text-sm leading-relaxed text-left break-words ${
                                 isModel
-                                  ? 'bg-[#EFF6F0] border border-[#DDECE1] text-[#202A24] rounded-tl-sm'
-                                  : 'bg-white border border-[#E3E9E3] text-[#202A24] rounded-tr-sm shadow-cs-sm'
+                                  ? 'bg-[#1D2025] border border-[#343840] text-[#F2F2F3]'
+                                  : 'bg-[#24272D] border border-[#A8A0C8]/40 text-[#F2F2F3]'
                               }`}
                             >
                               <p className="whitespace-pre-line">{renderFormattedText(msg.text)}</p>
-                              <div className="flex items-center justify-between gap-3 mt-1.5 text-[11px] text-[#68736C]">
+                              <div className="flex items-center justify-between gap-3 mt-1.5 font-mono text-[10px] text-[#747982]">
                                 <span>{formatTime(msg.timestamp)}</span>
                                 {isModel && msg.source && (
-                                  <span className="font-medium">
-                                    {msg.source === 'gemini' ? 'Gemini AI' : 'Local Fallback'}
+                                  <span className="uppercase">
+                                    {msg.source === 'gemini' ? 'GEMINI_AI' : 'RULE_FALLBACK'}
                                   </span>
                                 )}
                               </div>
                             </div>
 
                             {isModel && msg.recommendations && msg.recommendations.length > 0 && (
-                              <div className="p-3 rounded-xl bg-white border border-[#DDECE1] space-y-1 text-xs text-[#202A24] text-left">
-                                <span className="font-semibold flex items-center gap-1.5 text-[#31845B]">
+                              <div className="p-3 rounded bg-[#17191D] border border-[#78B69A]/35 space-y-1 text-xs text-[#F2F2F3] text-left">
+                                <span className="font-mono text-[10px] uppercase flex items-center gap-1.5 text-[#78B69A]">
                                   <CheckCircle2 className="h-3.5 w-3.5" /> Recommendations
                                 </span>
                                 {msg.recommendations.slice(0, 3).map((rec, i) => (
-                                  <p key={i} className="leading-relaxed text-[#68736C]">
+                                  <p key={i} className="leading-relaxed text-[#A3A6AD]">
                                     • {rec}
                                   </p>
                                 ))}
@@ -353,8 +352,8 @@ export const FloatingShieldAI: React.FC = () => {
                             )}
 
                             {isModel && msg.immediateActions && msg.immediateActions.length > 0 && (
-                              <div className="p-3 rounded-xl bg-[#FDF0F0] border border-[#D65C5C]/35 space-y-1 text-xs text-[#202A24] text-left">
-                                <span className="font-semibold flex items-center gap-1.5 text-[#D65C5C]">
+                              <div className="p-3 rounded bg-[#D97878]/10 border border-[#D97878]/40 space-y-1 text-xs text-[#F2F2F3] text-left">
+                                <span className="font-mono text-[10px] uppercase flex items-center gap-1.5 text-[#D97878]">
                                   <AlertTriangle className="h-3.5 w-3.5" /> Immediate Actions
                                 </span>
                                 {msg.immediateActions.slice(0, 2).map((act, i) => (
@@ -371,9 +370,9 @@ export const FloatingShieldAI: React.FC = () => {
                   })}
 
                   {isSending && (
-                    <div className="flex items-center gap-2 text-xs sm:text-sm text-[#68736C] px-1">
-                      <Loader2 className="h-4 w-4 animate-spin text-[#477B60]" />
-                      <span>Analyzing context...</span>
+                    <div className="flex items-center gap-2 font-mono text-xs text-[#A3A6AD] px-1">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#A8A0C8]" />
+                      <span>QUERYING TELEMETRY CONTEXT...</span>
                     </div>
                   )}
                   <div ref={endRef} />
@@ -381,11 +380,11 @@ export const FloatingShieldAI: React.FC = () => {
 
                 {/* Quick Contextual Prompt */}
                 {messages.length <= 2 && !isSending && (
-                  <div className="px-3.5 py-2 border-t border-[#E3E9E3] bg-white shrink-0">
+                  <div className="px-3.5 py-2 border-t border-[#343840] bg-[#17191D] shrink-0">
                     <button
                       type="button"
                       onClick={() => void sendMessage(contextualPrompt)}
-                      className="w-full px-3 py-2 rounded-xl bg-[#EFF6F0] hover:bg-[#DDECE1]/70 border border-[#DDECE1] text-left text-xs font-medium text-[#202A24] transition-colors cursor-pointer truncate"
+                      className="w-full px-3 py-2 rounded bg-[#24272D] hover:bg-[#2E323A] border border-[#343840] text-left text-xs font-medium text-[#F2F2F3] transition-colors cursor-pointer truncate"
                     >
                       Ask: &ldquo;{contextualPrompt}&rdquo;
                     </button>
@@ -393,27 +392,27 @@ export const FloatingShieldAI: React.FC = () => {
                 )}
 
                 {errorBanner && (
-                  <div className="mx-3 my-2 p-3 rounded-xl bg-[#FDF0F0] border border-[#D65C5C]/35 text-xs text-[#202A24] flex items-start gap-2 shrink-0 text-left">
-                    <ShieldAlert className="h-4 w-4 text-[#D65C5C] shrink-0 mt-0.5" />
+                  <div className="mx-3 my-2 p-3 rounded bg-[#D97878]/12 border border-[#D97878]/45 text-xs text-[#F2F2F3] flex items-start gap-2 shrink-0 text-left">
+                    <ShieldAlert className="h-4 w-4 text-[#D97878] shrink-0 mt-0.5" />
                     <span className="flex-1">{errorBanner}</span>
                     <button
                       type="button"
                       onClick={() => setErrorBanner(null)}
                       aria-label="Dismiss error"
-                      className="text-[#68736C] hover:text-[#202A24] cursor-pointer"
+                      className="text-[#A3A6AD] hover:text-[#F2F2F3] cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 )}
 
-                {/* Input Bar (Supports Enter to send, Shift+Enter for newline) */}
+                {/* Input Bar */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     void sendMessage(input);
                   }}
-                  className="p-3 border-t border-[#E3E9E3] bg-white flex items-end gap-2 shrink-0"
+                  className="p-3 border-t border-[#343840] bg-[#17191D] flex items-end gap-2 shrink-0"
                 >
                   <label htmlFor="floating-shield-ai-input" className="sr-only">
                     Message ShieldAI
@@ -427,13 +426,13 @@ export const FloatingShieldAI: React.FC = () => {
                     onKeyDown={handleTextareaKeyDown}
                     placeholder="Ask ShieldAI... (Shift+Enter for new line)"
                     disabled={isSending}
-                    className="flex-1 min-h-[42px] max-h-[104px] px-3.5 py-2.5 rounded-xl border border-[#E3E9E3] bg-[#F8FAF8] text-[#202A24] text-sm placeholder:text-[#68736C]/70 resize-none leading-snug"
+                    className="flex-1 min-h-[42px] max-h-[104px] px-3.5 py-2.5 rounded border border-[#343840] bg-[#101114] text-[#F2F2F3] text-sm placeholder:text-[#747982] resize-none leading-snug"
                   />
                   <button
                     type="submit"
                     disabled={isSending || !input.trim()}
                     aria-label="Send message"
-                    className="h-[42px] w-[42px] rounded-xl bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-50 text-white transition-colors flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                    className="h-[42px] w-[42px] rounded bg-[#F2F2F3] hover:bg-white disabled:opacity-45 text-[#101114] transition-colors flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
                   >
                     <Send className="h-4 w-4" />
                   </button>
@@ -444,7 +443,7 @@ export const FloatingShieldAI: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Solid Floating Launcher Button */}
+      {/* Solid Space Launcher Pill */}
       <motion.button
         type="button"
         whileHover={{ scale: 1.03 }}
@@ -454,11 +453,11 @@ export const FloatingShieldAI: React.FC = () => {
           setIsAiDrawerOpen(!isAiDrawerOpen);
         }}
         aria-label={isAiDrawerOpen ? 'Close ShieldAI assistant' : 'Open ShieldAI assistant'}
-        className="flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#477B60] hover:bg-[#3A664F] text-white shadow-cs-md border border-[#3A664F] cursor-pointer transition-colors"
+        className="flex items-center gap-2.5 px-4 py-2.5 rounded bg-[#1D2025] hover:bg-[#24272D] text-[#F2F2F3] shadow-space-elevated border border-[#A8A0C8]/55 cursor-pointer transition-colors"
       >
-        <CyberShieldLogo size="sm" className="[&>div]:!h-6 [&>div]:!w-6 [&>div]:!bg-white [&>div]:!border-0 [&>div]:!rounded-full" />
-        <span className="font-display text-sm font-bold tracking-tight">ShieldAI</span>
-        <span className="h-2 w-2 rounded-full bg-[#DDECE1]" aria-hidden="true" />
+        <CyberShieldLogo size="sm" className="[&>div]:!h-6 [&>div]:!w-6" />
+        <span className="font-display text-xs font-bold tracking-[0.12em] uppercase">ShieldAI</span>
+        <span className="h-2 w-2 rounded-full bg-[#A8A0C8]" aria-hidden="true" />
       </motion.button>
     </div>
   );

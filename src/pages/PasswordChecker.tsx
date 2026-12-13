@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Copy, Lock, Loader2, RefreshCw } from 'lucide-react';
+import { Eye, EyeOff, Copy, Lock, Loader2, RefreshCw, KeyRound, CheckCircle2, XCircle } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
 import { analyzePasswordHealth } from '../services/securityEngine/passwordAnalyzer';
@@ -9,7 +9,7 @@ import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
-import { PasswordCheckIllustration } from '../components/illustrations/CyberIllustrations';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 export const PasswordChecker: React.FC = () => {
   const [password, setPassword] = useState('');
@@ -81,150 +81,174 @@ export const PasswordChecker: React.FC = () => {
 
   const raw = (result?.rawDetails || {}) as Record<string, unknown>;
 
+  const liveChecks = [
+    { label: '12+ Characters', pass: password.length >= 12 },
+    { label: 'Uppercase (A-Z)', pass: /[A-Z]/.test(password) },
+    { label: 'Lowercase (a-z)', pass: /[a-z]/.test(password) },
+    { label: 'Digits (0-9)', pass: /\d/.test(password) },
+    { label: 'Symbols (!@#...)', pass: /[^A-Za-z0-9]/.test(password) },
+    { label: 'No Common Roots', pass: result ? !raw.isCommonWord : password.length > 0 },
+  ];
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
-          <PasswordCheckIllustration className="w-12 h-12" />
-        </div>
-        <div className="space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#477B60]">
-            Local Entropy &amp; Pattern Audit
+    <div className="max-w-7xl mx-auto space-y-6 text-left">
+      <ToolHeader
+        code="MOD_06 // LOCAL ENTROPY LAB"
+        title="Password Health Checker"
+        subtitle="Inspects character diversity, entropy bits, sequence patterns, l33tspeak substitutions, and brute-force resistance strictly inside your browser."
+        icon={<KeyRound className="h-5 w-5" />}
+        rightSlot={
+          <span className="font-mono text-[11px] px-3 py-1.5 rounded border border-[#343840] bg-[#17191D] text-[#78B69A] inline-flex items-center gap-2">
+            <Lock className="h-3.5 w-3.5" />
+            NEVER LOGGED OR STORED
           </span>
-          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-            Password Health Checker
-          </h2>
-          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
-            Inspects length, character diversity, repeated characters, common wordlist roots, l33tspeak substitutions, keyboard sequences, and estimated brute-force resistance inside your browser.
-          </p>
+        }
+      />
+
+      {/* Top Password Input & Live Pool Telemetry Console */}
+      <form onSubmit={handleAnalyze} className="cs-panel rounded p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <label htmlFor="pwd-checker-input" className="font-mono text-xs uppercase tracking-wider text-[#A3A6AD]">
+            CREDENTIAL_INPUT // LOCAL MEMORY EVALUATION ONLY
+          </label>
+          <span className="font-mono text-xs text-[#747982]">
+            LENGTH: <strong className="text-[#F2F2F3]">{password.length}</strong> CHARS
+          </span>
         </div>
-      </div>
 
-      <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] flex items-center gap-2.5 text-xs sm:text-sm text-[#202A24]">
-        <Lock className="h-4 w-4 text-[#477B60] shrink-0" />
-        <span>
-          Raw passwords are NEVER sent to Gemini, never logged, and never saved in Firestore scan history.
-        </span>
-      </div>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <input
+              id="pwd-checker-input"
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password to inspect locally..."
+              autoComplete="off"
+              className="w-full h-12 pl-4 pr-11 rounded border border-[#343840] bg-[#101114] text-[#F2F2F3] text-sm font-mono placeholder:text-[#747982]"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#747982] hover:text-[#F2F2F3] cursor-pointer"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 space-y-6">
-          <form onSubmit={handleAnalyze} className="cs-card rounded-2xl p-6 space-y-4">
-            <label htmlFor="pwd-checker-input" className="block text-sm font-semibold text-[#202A24]">
-              Password to Inspect
-            </label>
-
-            <div className="relative">
-              <input
-                id="pwd-checker-input"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter a password to evaluate..."
-                autoComplete="off"
-                className="w-full h-11 pl-4 pr-11 rounded-xl border border-[#E3E9E3] bg-white text-[#202A24] text-sm font-mono placeholder:text-[#68736C]/70"
-              />
+          <div className="flex items-center gap-2.5 shrink-0">
+            {password && (
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#68736C] hover:text-[#202A24] cursor-pointer"
+                onClick={() => {
+                  setPassword('');
+                  setResult(null);
+                  setAiExplanation(null);
+                  setSavedRecord(null);
+                  setSuggestions([]);
+                }}
+                className="h-12 px-4 rounded border border-[#343840] bg-[#17191D] text-xs font-medium text-[#A3A6AD] hover:text-[#F2F2F3] flex items-center gap-1.5 cursor-pointer"
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                <RefreshCw className="h-3.5 w-3.5" /> Clear
               </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs sm:text-sm text-[#68736C]">
-                Length: <strong className="font-mono text-[#202A24]">{password.length}</strong> chars
-              </span>
-
-              <div className="flex items-center gap-2">
-                {password && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPassword('');
-                      setResult(null);
-                      setAiExplanation(null);
-                      setSavedRecord(null);
-                      setSuggestions([]);
-                    }}
-                    className="h-10 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-xs sm:text-sm font-semibold text-[#68736C] hover:text-[#202A24] hover:bg-[#F0F5F0] flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Clear
-                  </button>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isAnalyzing || !password}
-                  className="h-11 px-5 bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors shadow-cs-tactile flex items-center gap-2 cursor-pointer"
-                >
-                  {isAnalyzing ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" /> Evaluating...
-                    </>
-                  ) : (
-                    'Check Strength'
-                  )}
-                </button>
-              </div>
-            </div>
-          </form>
-
-          {result && (
-            <div className="cs-card rounded-2xl p-5 grid grid-cols-2 gap-3 text-xs sm:text-sm">
-              <div className="p-3.5 rounded-xl bg-[#F8FAF8] border border-[#E3E9E3]">
-                <span className="text-[#68736C] block text-xs">Estimated Entropy</span>
-                <span className="font-bold text-[#202A24] font-mono mt-0.5 block">
-                  {String(raw.entropyBits ?? 0)} bits
-                </span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-[#F8FAF8] border border-[#E3E9E3]">
-                <span className="text-[#68736C] block text-xs">Estimated Crack Time</span>
-                <span className="font-bold text-[#202A24] mt-0.5 block">
-                  {String(raw.estimatedCrackTime || 'Unknown')}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {suggestions.length > 0 && (
-            <div className="space-y-2.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
-                Generated Strong Alternatives (Not Saved)
-              </h3>
-              {suggestions.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="cs-card p-4 rounded-xl flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-mono text-xs sm:text-sm font-semibold text-[#202A24] truncate select-all">
-                      {item.password}
-                    </p>
-                    <p className="text-xs text-[#68736C] mt-0.5">{item.label}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(item.password);
-                      showToast('Copied', 'Generated password copied to clipboard.', 'success');
-                    }}
-                    className="p-2 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-[#202A24] cursor-pointer shrink-0"
-                    aria-label="Copy suggested password"
-                  >
-                    <Copy className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+            )}
+            <button
+              type="submit"
+              disabled={isAnalyzing || !password}
+              className="h-12 px-6 bg-[#F2F2F3] hover:bg-white disabled:opacity-50 text-[#101114] text-sm font-semibold rounded transition-colors flex items-center gap-2 cursor-pointer"
+            >
+              {isAnalyzing ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Evaluating...
+                </>
+              ) : (
+                'Evaluate Strength'
+              )}
+            </button>
+          </div>
         </div>
 
-        <div className="lg:col-span-6">
-          {result ? (
+        {/* Live Character Pool Matrix */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
+          {liveChecks.map((item) => (
+            <div
+              key={item.label}
+              className={`px-3 py-2 rounded border text-xs flex items-center gap-2 ${
+                item.pass
+                  ? 'bg-[#78B69A]/10 border-[#78B69A]/35 text-[#F2F2F3]'
+                  : 'bg-[#17191D] border-[#343840] text-[#747982]'
+              }`}
+            >
+              {item.pass ? (
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#78B69A] shrink-0" />
+              ) : (
+                <XCircle className="h-3.5 w-3.5 text-[#747982] shrink-0" />
+              )}
+              <span className="truncate">{item.label}</span>
+            </div>
+          ))}
+        </div>
+      </form>
+
+      {result ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Entropy & Generated Replacements Column */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="cs-panel rounded p-5 space-y-4">
+              <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#A8A0C8] block border-b border-[#343840] pb-2.5">
+                ENTROPY &amp; CRACK RESISTANCE
+              </span>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3.5 rounded bg-[#17191D] border border-[#343840]">
+                  <span className="font-mono text-[10px] uppercase text-[#747982] block">ENTROPY</span>
+                  <span className="font-mono text-xl font-bold text-[#F2F2F3] mt-0.5 block">
+                    {String(raw.entropyBits ?? 0)} bits
+                  </span>
+                </div>
+                <div className="p-3.5 rounded bg-[#17191D] border border-[#343840]">
+                  <span className="font-mono text-[10px] uppercase text-[#747982] block">CRACK ESTIMATE</span>
+                  <span className="font-mono text-sm font-semibold text-[#A8A0C8] mt-1 block">
+                    {String(raw.estimatedCrackTime || 'Unknown')}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {suggestions.length > 0 && (
+              <div className="cs-panel rounded p-5 space-y-3">
+                <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#78B69A] block">
+                  HIGH-ENTROPY ALTERNATIVES (EPHEMERAL)
+                </span>
+                {suggestions.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3.5 rounded bg-[#17191D] border border-[#343840] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs sm:text-sm font-semibold text-[#F2F2F3] truncate select-all">
+                        {item.password}
+                      </p>
+                      <p className="text-xs text-[#747982] mt-0.5">{item.label}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(item.password);
+                        showToast('Copied', 'Generated password copied to clipboard.', 'success');
+                      }}
+                      className="p-2 rounded border border-[#343840] bg-[#1D2025] hover:bg-[#24272D] text-[#F2F2F3] cursor-pointer shrink-0"
+                      aria-label="Copy suggested password"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-7">
             <SecurityResultCard
               result={result}
               aiExplanation={aiExplanation}
@@ -232,17 +256,19 @@ export const PasswordChecker: React.FC = () => {
               savedRecord={savedRecord}
               allowAiExplain={false}
             />
-          ) : (
-            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
-              <PasswordCheckIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-base font-bold text-[#202A24]">Awaiting Password Input</h3>
-              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
-                Enter a password to measure entropy, detect predictable patterns, and get improvement guidance.
-              </p>
-            </div>
-          )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="cs-panel-deep border-dashed rounded p-10 text-center space-y-2.5">
+          <KeyRound className="h-8 w-8 text-[#747982] mx-auto" />
+          <h3 className="font-display text-base font-semibold text-[#F2F2F3]">
+            Ready for Local Entropy Audit
+          </h3>
+          <p className="text-sm text-[#A3A6AD] max-w-md mx-auto">
+            Evaluate password complexity, pattern exposure, and estimated resistance without ever transmitting your password externally.
+          </p>
+        </div>
+      )}
     </div>
   );
 };

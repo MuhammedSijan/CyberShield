@@ -13,16 +13,16 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAF8] flex flex-col items-center justify-center text-center space-y-4 px-4">
-        <div className="p-4 bg-white rounded-2xl border border-[#E3E9E3] shadow-cs-sm animate-pulse">
+      <div className="min-h-screen bg-[#101114] flex flex-col items-center justify-center text-center space-y-5 px-4">
+        <div className="p-5 cs-hud-frame animate-pulse">
           <CyberShieldLogo size="lg" />
         </div>
-        <div className="space-y-1">
-          <p className="font-display text-sm font-bold tracking-wide text-[#202A24] uppercase">
-            Verifying Session
+        <div className="space-y-1.5">
+          <p className="font-mono text-xs tracking-[0.22em] text-[#F2F2F3] uppercase">
+            AUTHENTICATING // SESSION CHECK
           </p>
-          <p className="text-xs text-[#68736C]">
-            Checking Firebase authentication state...
+          <p className="text-xs text-[#747982]">
+            Verifying Firebase identity credentials...
           </p>
         </div>
       </div>

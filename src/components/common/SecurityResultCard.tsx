@@ -41,38 +41,38 @@ export const SecurityResultCard: React.FC<SecurityResultCardProps> = ({
       case 'Confirmed malicious':
       case 'High risk':
         return {
-          icon: <ShieldAlert className="h-5 w-5 text-[#D65C5C]" />,
-          border: 'border-[#D65C5C]/40',
-          bg: 'bg-[#FDF0F0]',
-          badgeText: 'text-[#B83B3B]',
-          barColor: 'bg-[#D65C5C]',
+          icon: <ShieldAlert className="h-5 w-5 text-[#D97878]" />,
+          border: 'border-[#D97878]/45',
+          bg: 'bg-[#D97878]/10',
+          badgeText: 'text-[#D97878]',
+          barColor: 'bg-[#D97878]',
         };
       case 'Suspicious':
         return {
-          icon: <AlertTriangle className="h-5 w-5 text-[#C58A35]" />,
-          border: 'border-[#C58A35]/40',
-          bg: 'bg-[#FDF6EA]',
-          badgeText: 'text-[#9A681E]',
-          barColor: 'bg-[#C58A35]',
+          icon: <AlertTriangle className="h-5 w-5 text-[#D9B16F]" />,
+          border: 'border-[#D9B16F]/45',
+          bg: 'bg-[#D9B16F]/10',
+          badgeText: 'text-[#D9B16F]',
+          barColor: 'bg-[#D9B16F]',
         };
       case 'Inconclusive':
       case 'Analysis failed':
         return {
-          icon: <HelpCircle className="h-5 w-5 text-[#68736C]" />,
-          border: 'border-[#E3E9E3]',
-          bg: 'bg-[#F0F5F0]',
-          badgeText: 'text-[#202A24]',
-          barColor: 'bg-[#68736C]',
+          icon: <HelpCircle className="h-5 w-5 text-[#A3A6AD]" />,
+          border: 'border-[#343840]',
+          bg: 'bg-[#17191D]',
+          badgeText: 'text-[#A3A6AD]',
+          barColor: 'bg-[#747982]',
         };
       case 'Low risk':
       case 'No obvious risk detected':
       default:
         return {
-          icon: <ShieldCheck className="h-5 w-5 text-[#31845B]" />,
-          border: 'border-[#DDECE1]',
-          bg: 'bg-[#EFF6F0]',
-          badgeText: 'text-[#246646]',
-          barColor: 'bg-[#31845B]',
+          icon: <ShieldCheck className="h-5 w-5 text-[#78B69A]" />,
+          border: 'border-[#78B69A]/45',
+          bg: 'bg-[#78B69A]/10',
+          badgeText: 'text-[#78B69A]',
+          barColor: 'bg-[#78B69A]',
         };
     }
   };
@@ -81,13 +81,13 @@ export const SecurityResultCard: React.FC<SecurityResultCardProps> = ({
     switch (sev) {
       case 'critical':
       case 'high':
-        return 'bg-[#FDF0F0] text-[#B83B3B] border-[#D65C5C]/35';
+        return 'bg-[#D97878]/12 text-[#D97878] border-[#D97878]/40';
       case 'medium':
-        return 'bg-[#FDF6EA] text-[#9A681E] border-[#C58A35]/35';
+        return 'bg-[#D9B16F]/12 text-[#D9B16F] border-[#D9B16F]/40';
       case 'low':
-        return 'bg-[#EFF6F0] text-[#477B60] border-[#DDECE1]';
+        return 'bg-[#A8A0C8]/12 text-[#A8A0C8] border-[#A8A0C8]/40';
       default:
-        return 'bg-[#F0F5F0] text-[#68736C] border-[#E3E9E3]';
+        return 'bg-[#17191D] text-[#A3A6AD] border-[#343840]';
     }
   };
 
@@ -104,7 +104,7 @@ Recommendations:
 ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
 
     navigator.clipboard.writeText(textToCopy);
-    showToast('Copied', 'Audit summary copied to clipboard.', 'success');
+    showToast('Copied', 'Telemetry audit summary copied to clipboard.', 'success');
   };
 
   const handleAskShieldAi = () => {
@@ -131,30 +131,39 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
   };
 
   return (
-    <div className="cs-card rounded-2xl p-5 sm:p-6 space-y-5 text-left">
-      {/* Status Banner */}
-      <div className={`p-4 rounded-xl border ${theme.border} ${theme.bg} flex items-start gap-3`}>
+    <div className="cs-panel rounded p-5 sm:p-6 space-y-5 text-left">
+      {/* Telemetry Result Header */}
+      <div className={`p-4 rounded border ${theme.border} ${theme.bg} flex items-start gap-3`}>
         <div className="mt-0.5 shrink-0">{theme.icon}</div>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-[#68736C] block">
-            Assessment Result
-          </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#747982]">
+              AUDIT_RESULT // CLASSIFICATION
+            </span>
+            <span className="font-mono text-xs text-[#A3A6AD]">
+              CONFIDENCE {result.confidence}%
+            </span>
+          </div>
           <h3 className={`font-display text-lg font-bold ${theme.badgeText}`}>
             {result.riskLevel}
           </h3>
-          <p className="text-xs font-mono text-[#68736C] mt-1 break-all">{result.inputSummary}</p>
+          <p className="font-mono text-xs text-[#A3A6AD] break-all">{result.inputSummary}</p>
         </div>
       </div>
 
-      {/* Risk Score Progress */}
-      <div className="space-y-2">
-        <div className="flex justify-between text-xs sm:text-sm font-medium">
-          <span className="text-[#68736C]">Deterministic Risk Score</span>
-          <span className={`font-bold ${theme.badgeText}`}>{result.riskScore}/100</span>
+      {/* Deterministic Risk Gauge */}
+      <div className="space-y-2 p-3.5 rounded bg-[#17191D] border border-[#2A2E35]">
+        <div className="flex justify-between items-center text-xs">
+          <span className="font-mono uppercase tracking-wider text-[#747982]">
+            Deterministic Risk Index
+          </span>
+          <span className={`font-mono font-semibold ${theme.badgeText}`}>
+            {result.riskScore} / 100
+          </span>
         </div>
-        <div className="w-full bg-[#F0F5F0] border border-[#E3E9E3] h-2.5 rounded-full overflow-hidden">
+        <div className="w-full bg-[#101114] border border-[#343840] h-2 rounded-sm overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${theme.barColor}`}
+            className={`h-full transition-all duration-500 ${theme.barColor}`}
             style={{ width: `${Math.max(result.riskScore, 3)}%` }}
           />
         </div>
@@ -162,24 +171,23 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
 
       {/* External Reputation Status */}
       {result.externalVerificationStatus && (
-        <div className="p-3.5 rounded-xl bg-[#F0F5F0] border border-[#E3E9E3] flex items-start gap-2.5 text-sm">
-          <Globe className="h-4 w-4 text-[#477B9E] shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] flex items-start gap-2.5 text-sm">
+          <Globe className="h-4 w-4 text-[#8B9DB4] shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <span className="font-semibold text-[#202A24] block">External Verification Status</span>
-            <p className="text-xs sm:text-sm text-[#68736C]">{result.externalVerificationStatus}</p>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[#747982] block">
+              External Reputation Telemetry
+            </span>
+            <p className="text-xs sm:text-sm text-[#A3A6AD]">{result.externalVerificationStatus}</p>
           </div>
         </div>
       )}
 
       {/* Findings & Evidence */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
+        <div className="flex items-center justify-between border-b border-[#343840] pb-2">
+          <h4 className="font-mono text-xs uppercase tracking-[0.14em] text-[#A3A6AD]">
             Findings &amp; Evidence ({result.findings.length})
           </h4>
-          <span className="text-xs font-medium text-[#68736C]">
-            Confidence: {result.confidence}%
-          </span>
         </div>
 
         {result.findings.length > 0 ? (
@@ -187,34 +195,34 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
             {result.findings.map((finding) => (
               <div
                 key={finding.id}
-                className="p-4 bg-[#F8FAF8] rounded-xl border border-[#E3E9E3] space-y-1.5"
+                className="p-4 bg-[#17191D] rounded border border-[#343840] space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#202A24]">{finding.title}</span>
+                  <span className="text-sm font-semibold text-[#F2F2F3]">{finding.title}</span>
                   <span
-                    className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border uppercase shrink-0 ${getSeverityBadge(
+                    className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded border uppercase shrink-0 ${getSeverityBadge(
                       finding.severity
                     )}`}
                   >
                     {finding.severity}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm text-[#68736C] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#A3A6AD] leading-relaxed">
                   {finding.description}
                 </p>
                 {finding.location && (
-                  <p className="text-xs font-mono text-[#68736C] flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5 text-[#477B60]" />
+                  <p className="text-xs font-mono text-[#747982] flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-[#A8A0C8]" />
                     <span>{finding.location}</span>
                   </p>
                 )}
                 {finding.evidence && (
-                  <p className="text-xs font-mono text-[#68736C] break-all">
-                    Evidence: <span className="text-[#477B60]">{finding.evidence}</span>
+                  <p className="text-xs font-mono text-[#747982] break-all">
+                    EVIDENCE: <span className="text-[#A8A0C8]">{finding.evidence}</span>
                   </p>
                 )}
                 {finding.remediation && (
-                  <p className="text-xs font-medium text-[#31845B] pt-0.5">
+                  <p className="text-xs text-[#78B69A] pt-0.5">
                     Remediation: {finding.remediation}
                   </p>
                 )}
@@ -222,8 +230,8 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
             ))}
           </div>
         ) : (
-          <div className="p-4 bg-[#EFF6F0] rounded-xl border border-[#DDECE1] text-sm text-[#202A24] flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 text-[#31845B] shrink-0" />
+          <div className="p-4 bg-[#78B69A]/10 rounded border border-[#78B69A]/35 text-sm text-[#F2F2F3] flex items-center gap-2.5">
+            <CheckCircle2 className="h-4 w-4 text-[#78B69A] shrink-0" />
             <span>No suspicious indicators matched local rules.</span>
           </div>
         )}
@@ -231,28 +239,28 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
 
       {/* Optional AI Explanation */}
       {(aiLoading || aiExplanation) && (
-        <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] space-y-2">
+        <div className="p-4 rounded bg-[#24272D] border border-[#A8A0C8]/35 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-[#202A24] flex items-center gap-2">
-              <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5 [&>div]:!rounded-md" />
+            <span className="text-sm font-semibold text-[#F2F2F3] flex items-center gap-2">
+              <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5" />
               <span>ShieldAI Explanation</span>
             </span>
-            <span className="text-xs font-medium text-[#68736C]">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8A0C8]">
               {aiLoading
-                ? 'Generating...'
+                ? 'SYNTHESIZING...'
                 : aiExplanation?.source === 'gemini'
-                ? 'Gemini'
-                : 'Rule-Based Fallback'}
+                ? 'GEMINI_ASSIST'
+                : 'RULE_FALLBACK'}
             </span>
           </div>
           {aiLoading ? (
             <div className="space-y-1.5">
-              <div className="h-3 bg-[#DDECE1] rounded animate-pulse w-4/5" />
-              <div className="h-3 bg-[#DDECE1] rounded animate-pulse w-3/5" />
+              <div className="h-3 bg-[#343840] rounded animate-pulse w-4/5" />
+              <div className="h-3 bg-[#343840] rounded animate-pulse w-3/5" />
             </div>
           ) : (
             aiExplanation && (
-              <p className="text-xs sm:text-sm text-[#202A24] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#A3A6AD] leading-relaxed">
                 {aiExplanation.explanation}
               </p>
             )
@@ -263,16 +271,16 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
       {/* Recommended Actions */}
       {result.recommendedActions.length > 0 && (
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
+          <h4 className="font-mono text-xs uppercase tracking-[0.14em] text-[#747982]">
             Recommended Actions
           </h4>
           <div className="space-y-1.5">
             {result.recommendedActions.map((action, idx) => (
               <div
                 key={idx}
-                className="p-3 bg-[#F8FAF8] border border-[#E3E9E3] rounded-xl text-xs sm:text-sm text-[#202A24] flex items-start gap-2"
+                className="p-3 bg-[#17191D] border border-[#2A2E35] rounded text-xs sm:text-sm text-[#F2F2F3] flex items-start gap-2"
               >
-                <ChevronRight className="h-4 w-4 text-[#477B60] shrink-0 mt-0.5" />
+                <ChevronRight className="h-4 w-4 text-[#A8A0C8] shrink-0 mt-0.5" />
                 <span>{action}</span>
               </div>
             ))}
@@ -282,12 +290,12 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
 
       {/* Analysis Limitations */}
       {result.analysisLimitations.length > 0 && (
-        <div className="p-4 bg-[#F0F5F0] border border-[#E3E9E3] rounded-xl space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#68736C]">
-            <Info className="h-4 w-4 text-[#477B9E]" />
+        <div className="p-4 bg-[#17191D] border border-[#343840] rounded space-y-1.5">
+          <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#747982]">
+            <Info className="h-3.5 w-3.5 text-[#8B9DB4]" />
             <span>Analysis Limitations</span>
           </div>
-          <ul className="list-disc list-inside text-xs text-[#68736C] space-y-1 leading-relaxed">
+          <ul className="list-disc list-inside text-xs text-[#A3A6AD] space-y-1 leading-relaxed">
             {result.analysisLimitations.map((lim, idx) => (
               <li key={idx}>{lim}</li>
             ))}
@@ -296,8 +304,8 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
       )}
 
       {/* Footer Actions */}
-      <div className="pt-3 border-t border-[#E3E9E3] flex flex-wrap items-center justify-between gap-3 text-xs text-[#68736C]">
-        <span>
+      <div className="pt-3 border-t border-[#343840] flex flex-wrap items-center justify-between gap-3 text-xs text-[#747982]">
+        <span className="font-mono">
           {new Date(result.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </span>
         <div className="flex items-center gap-4">
@@ -305,16 +313,16 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
             <button
               type="button"
               onClick={handleAskShieldAi}
-              className="text-xs sm:text-sm text-[#477B60] hover:underline font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="text-xs sm:text-sm text-[#A8A0C8] hover:text-[#F2F2F3] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5 [&>div]:!rounded-md" />
+              <CyberShieldLogo size="sm" className="[&>div]:!h-5 [&>div]:!w-5" />
               <span>Ask ShieldAI About This</span>
             </button>
           )}
           <button
             type="button"
             onClick={handleCopySummary}
-            className="text-xs sm:text-sm text-[#202A24] hover:text-[#477B60] font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="text-xs sm:text-sm text-[#A3A6AD] hover:text-[#F2F2F3] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Copy className="h-3.5 w-3.5" /> Copy summary
           </button>

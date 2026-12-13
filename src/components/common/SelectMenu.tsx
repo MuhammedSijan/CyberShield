@@ -60,18 +60,12 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
   const handleButtonKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (!open) {
-        setOpen(true);
-      } else {
-        setHighlightedIndex((prev) => (prev + 1) % options.length);
-      }
+      if (!open) setOpen(true);
+      else setHighlightedIndex((prev) => (prev + 1) % options.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!open) {
-        setOpen(true);
-      } else {
-        setHighlightedIndex((prev) => (prev - 1 + options.length) % options.length);
-      }
+      if (!open) setOpen(true);
+      else setHighlightedIndex((prev) => (prev - 1 + options.length) % options.length);
     } else if (e.key === 'Enter' || e.key === ' ') {
       if (open) {
         e.preventDefault();
@@ -87,7 +81,10 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       {label && (
-        <label htmlFor={id} className="block text-xs font-medium text-[#68736C] mb-1.5">
+        <label
+          htmlFor={id}
+          className="block font-mono text-[11px] uppercase tracking-wider text-[#747982] mb-1.5"
+        >
           {label}
         </label>
       )}
@@ -99,12 +96,12 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
         aria-label={ariaLabel || label}
         onClick={() => setOpen((prev) => !prev)}
         onKeyDown={handleButtonKeyDown}
-        className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white hover:border-[#477B60]/50 text-sm text-[#202A24] font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer"
+        className="w-full h-11 px-3.5 rounded border border-[#343840] bg-[#17191D] hover:border-[#A8A0C8]/60 text-sm text-[#F2F2F3] font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer"
       >
         <span className="truncate">{selectedOption?.label}</span>
         <ChevronDown
-          className={`h-4 w-4 text-[#68736C] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#477B60]' : ''
+          className={`h-4 w-4 text-[#747982] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#A8A0C8]' : ''
           }`}
         />
       </button>
@@ -113,7 +110,7 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
         <ul
           role="listbox"
           aria-label={ariaLabel || label || 'Options'}
-          className="absolute left-0 right-0 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-[#E3E9E3] bg-white py-1.5 shadow-cs-md z-50"
+          className="absolute left-0 right-0 mt-1.5 max-h-64 overflow-y-auto rounded border border-[#343840] bg-[#1D2025] py-1 shadow-space-elevated z-50"
         >
           {options.map((opt, idx) => {
             const isSelected = opt.value === value;
@@ -130,14 +127,14 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
                 }}
                 className={`px-3.5 py-2 text-sm flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-[#EFF6F0] text-[#477B60] font-semibold'
+                    ? 'bg-[#24272D] text-[#A8A0C8] font-semibold'
                     : isHighlighted
-                    ? 'bg-[#F0F5F0] text-[#202A24]'
-                    : 'text-[#202A24] hover:bg-[#F8FAF8]'
+                    ? 'bg-[#24272D]/80 text-[#F2F2F3]'
+                    : 'text-[#A3A6AD] hover:text-[#F2F2F3]'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {isSelected && <Check className="h-4 w-4 text-[#477B60] shrink-0" />}
+                {isSelected && <Check className="h-4 w-4 text-[#A8A0C8] shrink-0" />}
               </li>
             );
           })}

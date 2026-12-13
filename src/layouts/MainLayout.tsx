@@ -5,6 +5,7 @@ import { Navbar, SidebarNav } from '../components/common/Navbar';
 import { Footer } from '../components/common/Footer';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
 import { FloatingShieldAI } from '../components/common/FloatingShieldAI';
+import { WorkspaceStarfield } from '../components/space/SpaceEnvironment';
 
 export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -16,13 +17,6 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
   });
 
   const location = useLocation();
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.add('light');
-    root.classList.remove('dark');
-    localStorage.setItem('theme', 'light');
-  }, []);
 
   useEffect(() => {
     const handleSettingsUpdate = () => {
@@ -46,16 +40,18 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
   return (
     <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
-      <div className="min-h-screen flex bg-[#F8FAF8] text-[#202A24]">
+      <div className="min-h-screen flex bg-[#101114] text-[#F2F2F3] relative">
+        <WorkspaceStarfield />
+
         {/* Collapsible Desktop Sidebar */}
         <motion.aside
           initial={false}
           animate={{ width: sidebarCollapsed ? 76 : 256 }}
           transition={{ duration: 0.2, ease: 'easeInOut' }}
-          className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#E3E9E3] bg-white z-30 overflow-visible"
+          className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#343840] bg-[#17191D] z-30 overflow-visible"
         >
           <div
-            className={`h-16 flex items-center border-b border-[#E3E9E3] shrink-0 ${
+            className={`h-16 flex items-center border-b border-[#343840] shrink-0 ${
               sidebarCollapsed ? 'justify-center px-2' : 'px-4'
             }`}
           >
@@ -67,17 +63,17 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
           <SidebarNav collapsed={sidebarCollapsed} />
 
           <div
-            className={`p-3.5 border-t border-[#E3E9E3] text-xs font-medium text-[#68736C] ${
+            className={`p-3.5 border-t border-[#343840] font-mono text-[10px] tracking-[0.16em] uppercase text-[#747982] ${
               sidebarCollapsed ? 'text-center' : ''
             }`}
           >
-            {sidebarCollapsed ? 'Local' : 'Local-First • AI-Assisted'}
+            {sidebarCollapsed ? 'OPS' : 'LOCAL-FIRST // GEMINI ASSIST'}
           </div>
         </motion.aside>
 
         {/* Main Workspace Container */}
         <div
-          className={`flex-1 flex flex-col min-h-screen min-w-0 transition-[padding] duration-200 ${
+          className={`relative z-10 flex-1 flex flex-col min-h-screen min-w-0 transition-[padding] duration-200 ${
             sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'
           }`}
         >

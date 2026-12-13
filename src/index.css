@@ -3,27 +3,26 @@
 @tailwind utilities;
 
 :root {
-  --cs-bg: #F8FAF8;
-  --cs-surface: #FFFFFF;
-  --cs-surface-alt: #F0F5F0;
-  --cs-soft-green: #DDECE1;
-  --cs-light-green: #EFF6F0;
-  --cs-border: #E3E9E3;
-  --cs-ink: #202A24;
-  --cs-ink-muted: #68736C;
-  --cs-green: #477B60;
-  --cs-green-hover: #3A664F;
-  --cs-success: #31845B;
-  --cs-warning: #C58A35;
-  --cs-danger: #D65C5C;
-  --cs-info: #477B9E;
+  --space-void: #101114;
+  --space-deep: #17191D;
+  --space-panel: #1D2025;
+  --space-elevated: #24272D;
+  --space-text: #F2F2F3;
+  --space-secondary: #A3A6AD;
+  --space-muted: #747982;
+  --space-border: #343840;
+  --space-violet: #A8A0C8;
+  --space-slate-blue: #8B9DB4;
+  --space-success: #78B69A;
+  --space-warning: #D9B16F;
+  --space-danger: #D97878;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    color-scheme: light;
-    background-color: #F8FAF8;
+    color-scheme: dark;
+    background-color: #101114;
   }
 
   body {
@@ -31,72 +30,111 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    background-color: #F8FAF8;
-    color: #202A24;
+    background-color: #101114;
+    color: #F2F2F3;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
+
+  code, pre, .font-mono {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  }
 }
 
-/* Primary calm card surface */
-.cs-card {
-  background-color: #FFFFFF;
-  border: 1px solid #E3E9E3;
-  box-shadow: 0 1px 3px rgba(32, 42, 36, 0.04);
+/* Structured Technical Telemetry Panels */
+.cs-panel {
+  background-color: #1D2025;
+  border: 1px solid #343840;
 }
 
-/* Soft green highlight section */
-.cs-surface-tint {
-  background-color: #EFF6F0;
-  border: 1px solid #DDECE1;
+.cs-panel-elevated {
+  background-color: #24272D;
+  border: 1px solid #3E434D;
 }
 
-/* Subtle paper-dot grid texture */
-.cs-paper-dots {
-  background-image: radial-gradient(rgba(71, 123, 96, 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
+.cs-panel-deep {
+  background-color: #17191D;
+  border: 1px solid #2A2E35;
 }
 
-/* Custom Scrollbar */
+/* Technical corner-tick framing on scientific diagrams & HUD containers */
+.cs-hud-frame {
+  position: relative;
+  background-color: #17191D;
+  border: 1px solid #343840;
+}
+
+.cs-hud-frame::before,
+.cs-hud-frame::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+}
+
+.cs-hud-frame::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1.5px solid #A8A0C8;
+  border-left: 1.5px solid #A8A0C8;
+}
+
+.cs-hud-frame::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1.5px solid #A8A0C8;
+  border-right: 1.5px solid #A8A0C8;
+}
+
+/* Faint technical coordinate grid overlay */
+.cs-tech-grid {
+  background-image:
+    linear-gradient(to right, rgba(52, 56, 64, 0.25) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(52, 56, 64, 0.25) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Restrained scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #F8FAF8;
+  background: #101114;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #CFD8CF;
-  border-radius: 9999px;
+  background: #343840;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #477B60;
+  background: #747982;
 }
 
-/* Form controls, focus & keyboard accessibility */
+/* Form controls & visible keyboard focus indicators */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
 textarea,
 select {
-  background-color: #FFFFFF;
-  color: #202A24;
+  background-color: #17191D;
+  color: #F2F2F3;
 }
 
 input:focus,
 select:focus,
 textarea:focus {
   outline: none;
-  border-color: #477B60;
-  box-shadow: 0 0 0 3px rgba(71, 123, 96, 0.16);
+  border-color: #A8A0C8;
+  box-shadow: 0 0 0 2px rgba(168, 160, 200, 0.22);
 }
 
 button:focus-visible,
 a:focus-visible,
 [role="option"]:focus-visible {
-  outline: 2px solid #477B60;
+  outline: 2px solid #A8A0C8;
   outline-offset: 2px;
 }

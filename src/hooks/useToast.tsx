@@ -44,40 +44,39 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const getIcon = (type: ToastType) => {
     switch (type) {
       case 'success':
-        return <CheckCircle className="h-4 w-4 text-[#31845B]" />;
+        return <CheckCircle className="h-4 w-4 text-[#78B69A]" />;
       case 'warning':
-        return <AlertTriangle className="h-4 w-4 text-[#C58A35]" />;
+        return <AlertTriangle className="h-4 w-4 text-[#D9B16F]" />;
       case 'danger':
-        return <AlertCircle className="h-4 w-4 text-[#D65C5C]" />;
+        return <AlertCircle className="h-4 w-4 text-[#D97878]" />;
       default:
-        return <Info className="h-4 w-4 text-[#477B9E]" />;
+        return <Info className="h-4 w-4 text-[#A8A0C8]" />;
     }
   };
 
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      {/* Positioned top-right below navbar so it never overlaps Floating ShieldAI */}
       <div className="fixed top-20 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, y: -12, scale: 0.96 }}
+              initial={{ opacity: 0, y: -10, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.96 }}
-              className="pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border border-[#E3E9E3] bg-white shadow-cs-md"
+              exit={{ opacity: 0, y: -8, scale: 0.97 }}
+              className="pointer-events-auto flex items-start gap-3 p-3.5 rounded border border-[#343840] bg-[#1D2025] shadow-space-elevated"
             >
               <div className="mt-0.5 shrink-0">{getIcon(toast.type)}</div>
               <div className="flex-1 min-w-0 text-left">
-                <h4 className="font-display font-bold text-xs text-[#202A24]">{toast.title}</h4>
-                <p className="text-xs text-[#68736C] mt-0.5 leading-relaxed">{toast.message}</p>
+                <h4 className="font-display font-semibold text-xs text-[#F2F2F3]">{toast.title}</h4>
+                <p className="text-xs text-[#A3A6AD] mt-0.5 leading-relaxed">{toast.message}</p>
               </div>
               <button
                 type="button"
                 onClick={() => removeToast(toast.id)}
                 aria-label="Dismiss notification"
-                className="text-[#68736C] hover:text-[#202A24] cursor-pointer p-0.5"
+                className="text-[#747982] hover:text-[#F2F2F3] cursor-pointer p-0.5"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

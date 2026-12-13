@@ -125,7 +125,7 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
     .badge-danger { background: #FDF0F0; color: #B83B3B; border: 1px solid #D65C5C; }
     .badge-muted { background: #F0F5F0; color: #68736C; border: 1px solid #E3E9E3; }
     .mono-box {
-      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       background: #F8FAF8;
       padding: 5px 8px;
       border-radius: 6px;

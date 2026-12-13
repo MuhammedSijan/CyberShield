@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UploadCloud, RefreshCw, Lock, Loader2, Copy } from 'lucide-react';
+import { UploadCloud, RefreshCw, Lock, Loader2, Copy, FileSearch } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
 import { analyzeFileSafety } from '../services/securityEngine/fileAnalyzer';
@@ -8,7 +8,7 @@ import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
-import { FileIllustration } from '../components/illustrations/CyberIllustrations';
+import { ToolHeader } from '../components/common/ToolHeader';
 
 export const FileSafetyAnalyzer: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -69,103 +69,67 @@ export const FileSafetyAnalyzer: React.FC = () => {
     }
   };
 
-  const sha256 = result?.rawDetails?.sha256Hash ? String(result.rawDetails.sha256Hash) : null;
+  const raw = (result?.rawDetails || {}) as Record<string, unknown>;
+  const sha256 = raw.sha256Hash ? String(raw.sha256Hash) : null;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
-          <FileIllustration className="w-12 h-12" />
-        </div>
-        <div className="space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#31845B]">
-            Hash &amp; Binary Forensics
+    <div className="max-w-7xl mx-auto space-y-6 text-left">
+      <ToolHeader
+        code="MOD_05 // BINARY & HASH FORENSICS"
+        title="File Safety Analyzer"
+        subtitle="Computes Web Crypto SHA-256 digests, checks magic-byte signatures, double extensions, PDF tokens, and queries VirusTotal by hash only."
+        icon={<FileSearch className="h-5 w-5" />}
+        rightSlot={
+          <span className="font-mono text-[11px] px-3 py-1.5 rounded border border-[#343840] bg-[#17191D] text-[#A8A0C8] inline-flex items-center gap-2">
+            <Lock className="h-3.5 w-3.5" />
+            HASH-ONLY LOOKUP
           </span>
-          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
-            File Safety Analyzer
-          </h2>
-          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
-            Computes SHA-256 checksums via Web Crypto API, checks magic bytes, MIME mismatches, double extensions, PDF structural tokens, and queries VirusTotal by hash only.
-          </p>
-        </div>
-      </div>
+        }
+      />
 
-      <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] flex items-center gap-2.5 text-xs sm:text-sm text-[#202A24]">
-        <Lock className="h-4 w-4 text-[#477B60] shrink-0" />
-        <span>
-          Private files are never uploaded externally. Only the computed SHA-256 hash and basic metadata are used for VirusTotal lookup. Unknown files are never marked safe automatically.
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 space-y-4">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              const file = e.dataTransfer.files?.[0];
-              if (file) void inspectFile(file);
-            }}
-            className={`border-2 border-dashed rounded-2xl p-10 flex flex-col items-center justify-center text-center transition-colors min-h-[260px] ${
-              dragOver
-                ? 'border-[#477B60] bg-[#EFF6F0]'
-                : 'border-[#E3E9E3] hover:border-[#477B60] bg-white'
-            }`}
-          >
-            <input
-              id="file-safety-input"
-              type="file"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void inspectFile(file);
-              }}
-              className="hidden"
-            />
-            <label htmlFor="file-safety-input" className="cursor-pointer flex flex-col items-center">
-              <div className="p-3.5 rounded-2xl bg-[#EFF6F0] text-[#477B60] mb-3 border border-[#DDECE1]">
-                {isAnalyzing ? <Loader2 className="h-7 w-7 animate-spin" /> : <UploadCloud className="h-7 w-7" />}
-              </div>
-              <span className="font-display text-base font-bold text-[#202A24]">
-                {isAnalyzing ? 'Computing SHA-256 & Inspecting Headers...' : 'Drop a file here or click to select'}
-              </span>
-              <span className="text-xs sm:text-sm text-[#68736C] mt-1.5 max-w-xs">
-                Supports PDFs, executables, archives, images, and documents up to 100 MB.
-              </span>
-              {selectedFile && (
-                <span className="mt-3 px-3 py-1 rounded-full bg-[#EFF6F0] border border-[#DDECE1] text-[#477B60] text-xs font-mono">
-                  {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
-                </span>
-              )}
-            </label>
+      {/* Upload Drop Bay */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          const file = e.dataTransfer.files?.[0];
+          if (file) void inspectFile(file);
+        }}
+        className={`cs-hud-frame rounded p-8 flex flex-col items-center justify-center text-center transition-colors ${
+          dragOver ? 'border-[#A8A0C8] bg-[#24272D]' : 'border-[#343840]'
+        }`}
+      >
+        <input
+          id="file-safety-input"
+          type="file"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void inspectFile(file);
+          }}
+          className="hidden"
+        />
+        <label htmlFor="file-safety-input" className="cursor-pointer flex flex-col items-center">
+          <div className="h-12 w-12 rounded border border-[#343840] bg-[#1D2025] text-[#A8A0C8] flex items-center justify-center mb-3">
+            {isAnalyzing ? <Loader2 className="h-6 w-6 animate-spin" /> : <UploadCloud className="h-6 w-6" />}
           </div>
+          <span className="font-display text-base font-semibold text-[#F2F2F3]">
+            {isAnalyzing ? 'Computing SHA-256 & Inspecting Binary Headers...' : 'Drop a suspect file here or click to select'}
+          </span>
+          <span className="text-xs text-[#A3A6AD] mt-1 max-w-md">
+            Private file bytes never leave your browser. Unknown files are never automatically classified as safe.
+          </span>
+        </label>
 
-          {sha256 && (
-            <div className="cs-card rounded-2xl p-4 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
-                  Local SHA-256 Digest
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(sha256);
-                    showToast('Copied', 'SHA-256 hash copied.', 'success');
-                  }}
-                  className="text-xs text-[#477B60] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <Copy className="h-3.5 w-3.5" /> Copy
-                </button>
-              </div>
-              <p className="font-mono text-xs text-[#202A24] break-all">{sha256}</p>
-            </div>
-          )}
-
-          {selectedFile && (
+        {selectedFile && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <span className="px-3 py-1 rounded bg-[#101114] border border-[#343840] font-mono text-xs text-[#F2F2F3]">
+              {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -174,32 +138,85 @@ export const FileSafetyAnalyzer: React.FC = () => {
                 setAiExplanation(null);
                 setSavedRecord(null);
               }}
-              className="text-xs sm:text-sm font-medium text-[#68736C] hover:text-[#202A24] flex items-center gap-1.5 cursor-pointer"
+              className="font-mono text-xs text-[#747982] hover:text-[#F2F2F3] flex items-center gap-1 cursor-pointer"
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Clear selected file
+              <RefreshCw className="h-3 w-3" /> CLEAR
             </button>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
 
-        <div className="lg:col-span-6">
-          {result ? (
-            <SecurityResultCard
-              result={result}
-              aiExplanation={aiExplanation}
-              aiLoading={aiLoading}
-              savedRecord={savedRecord}
-            />
-          ) : (
-            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
-              <FileIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-base font-bold text-[#202A24]">Awaiting File Selection</h3>
-              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
-                Select a file to verify its binary signature, double extensions, PDF actions, and VirusTotal hash reputation.
-              </p>
+      {/* Binary Telemetry Metadata Matrix + SHA-256 */}
+      {result && selectedFile && (
+        <div className="cs-panel rounded p-5 space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
+              <span className="font-mono text-[10px] uppercase text-[#747982] block">DECLARED EXTENSION</span>
+              <span className="font-mono text-sm font-semibold text-[#F2F2F3]">
+                {String(raw.declaredExtension || 'none')}
+              </span>
+            </div>
+            <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
+              <span className="font-mono text-[10px] uppercase text-[#747982] block">DETECTED FORMAT</span>
+              <span className="font-mono text-sm font-semibold text-[#A8A0C8]">
+                {String(raw.detectedFormat || 'unrecognized')}
+              </span>
+            </div>
+            <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
+              <span className="font-mono text-[10px] uppercase text-[#747982] block">MIME TYPE</span>
+              <span className="font-mono text-xs font-medium text-[#F2F2F3] break-all">
+                {String(raw.mimeType || 'application/octet-stream')}
+              </span>
+            </div>
+            <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
+              <span className="font-mono text-[10px] uppercase text-[#747982] block">BYTE SIZE</span>
+              <span className="font-mono text-sm font-semibold text-[#F2F2F3]">
+                {selectedFile.size.toLocaleString()} bytes
+              </span>
+            </div>
+          </div>
+
+          {sha256 && (
+            <div className="p-3.5 rounded bg-[#101114] border border-[#343840] space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-[#747982]">
+                  SHA-256 CHECKSUM (WEB CRYPTO)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(sha256);
+                    showToast('Copied', 'SHA-256 digest copied.', 'success');
+                  }}
+                  className="font-mono text-xs text-[#A8A0C8] hover:text-[#F2F2F3] flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="h-3 w-3" /> COPY
+                </button>
+              </div>
+              <p className="font-mono text-xs text-[#F2F2F3] break-all">{sha256}</p>
             </div>
           )}
         </div>
-      </div>
+      )}
+
+      {result ? (
+        <SecurityResultCard
+          result={result}
+          aiExplanation={aiExplanation}
+          aiLoading={aiLoading}
+          savedRecord={savedRecord}
+        />
+      ) : (
+        <div className="cs-panel-deep border-dashed rounded p-10 text-center space-y-2.5">
+          <FileSearch className="h-8 w-8 text-[#747982] mx-auto" />
+          <h3 className="font-display text-base font-semibold text-[#F2F2F3]">
+            Awaiting File Selection
+          </h3>
+          <p className="text-sm text-[#A3A6AD] max-w-md mx-auto">
+            Supports executables, PDFs, archives, images, and documents up to 100 MB. An absence of known VirusTotal matches never implies a file is safe.
+          </p>
+        </div>
+      )}
     </div>
   );
 };
