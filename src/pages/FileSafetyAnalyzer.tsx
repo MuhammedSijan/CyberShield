@@ -73,25 +73,25 @@ export const FileSafetyAnalyzer: React.FC = () => {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-cs-lavender border border-cs-border w-fit shrink-0">
-          <FileIllustration className="w-14 h-14" />
+      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
+          <FileIllustration className="w-12 h-12" />
         </div>
         <div className="space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-cs-teal">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#31845B]">
             Hash &amp; Binary Forensics
           </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-cs-ink tracking-tight">
+          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
             File Safety Analyzer
           </h2>
-          <p className="text-xs sm:text-sm text-cs-inkMuted max-w-2xl">
+          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
             Computes SHA-256 checksums via Web Crypto API, checks magic bytes, MIME mismatches, double extensions, PDF structural tokens, and queries VirusTotal by hash only.
           </p>
         </div>
       </div>
 
-      <div className="p-3.5 rounded-2xl bg-cs-surfaceAlt/80 border border-cs-border flex items-center gap-2.5 text-xs text-cs-inkMuted">
-        <Lock className="h-4 w-4 text-cs-cobalt shrink-0" />
+      <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] flex items-center gap-2.5 text-xs sm:text-sm text-[#202A24]">
+        <Lock className="h-4 w-4 text-[#477B60] shrink-0" />
         <span>
           Private files are never uploaded externally. Only the computed SHA-256 hash and basic metadata are used for VirusTotal lookup. Unknown files are never marked safe automatically.
         </span>
@@ -111,10 +111,10 @@ export const FileSafetyAnalyzer: React.FC = () => {
               const file = e.dataTransfer.files?.[0];
               if (file) void inspectFile(file);
             }}
-            className={`border-2 border-dashed rounded-3xl p-10 flex flex-col items-center justify-center text-center transition-colors min-h-[260px] ${
+            className={`border-2 border-dashed rounded-2xl p-10 flex flex-col items-center justify-center text-center transition-colors min-h-[260px] ${
               dragOver
-                ? 'border-cs-cobalt bg-cs-lavender/40'
-                : 'border-cs-border hover:border-cs-cobalt bg-cs-surface'
+                ? 'border-[#477B60] bg-[#EFF6F0]'
+                : 'border-[#E3E9E3] hover:border-[#477B60] bg-white'
             }`}
           >
             <input
@@ -127,17 +127,17 @@ export const FileSafetyAnalyzer: React.FC = () => {
               className="hidden"
             />
             <label htmlFor="file-safety-input" className="cursor-pointer flex flex-col items-center">
-              <div className="p-3.5 rounded-2xl bg-cs-lavender text-cs-cobalt mb-3 border border-cs-border">
+              <div className="p-3.5 rounded-2xl bg-[#EFF6F0] text-[#477B60] mb-3 border border-[#DDECE1]">
                 {isAnalyzing ? <Loader2 className="h-7 w-7 animate-spin" /> : <UploadCloud className="h-7 w-7" />}
               </div>
-              <span className="font-display text-sm font-bold text-cs-ink">
+              <span className="font-display text-base font-bold text-[#202A24]">
                 {isAnalyzing ? 'Computing SHA-256 & Inspecting Headers...' : 'Drop a file here or click to select'}
               </span>
-              <span className="text-xs text-cs-inkMuted mt-1 max-w-xs">
+              <span className="text-xs sm:text-sm text-[#68736C] mt-1.5 max-w-xs">
                 Supports PDFs, executables, archives, images, and documents up to 100 MB.
               </span>
               {selectedFile && (
-                <span className="mt-3 px-3 py-1 rounded-full bg-cs-lavender text-cs-cobalt text-xs font-mono">
+                <span className="mt-3 px-3 py-1 rounded-full bg-[#EFF6F0] border border-[#DDECE1] text-[#477B60] text-xs font-mono">
                   {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
                 </span>
               )}
@@ -147,7 +147,7 @@ export const FileSafetyAnalyzer: React.FC = () => {
           {sha256 && (
             <div className="cs-card rounded-2xl p-4 space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-cs-inkMuted">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
                   Local SHA-256 Digest
                 </span>
                 <button
@@ -156,12 +156,12 @@ export const FileSafetyAnalyzer: React.FC = () => {
                     navigator.clipboard.writeText(sha256);
                     showToast('Copied', 'SHA-256 hash copied.', 'success');
                   }}
-                  className="text-xs text-cs-cobalt hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                  className="text-xs text-[#477B60] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
                 >
-                  <Copy className="h-3 w-3" /> Copy
+                  <Copy className="h-3.5 w-3.5" /> Copy
                 </button>
               </div>
-              <p className="font-mono text-[11px] text-cs-ink break-all">{sha256}</p>
+              <p className="font-mono text-xs text-[#202A24] break-all">{sha256}</p>
             </div>
           )}
 
@@ -174,9 +174,9 @@ export const FileSafetyAnalyzer: React.FC = () => {
                 setAiExplanation(null);
                 setSavedRecord(null);
               }}
-              className="text-xs font-semibold text-cs-inkMuted hover:text-cs-ink flex items-center gap-1 cursor-pointer"
+              className="text-xs sm:text-sm font-medium text-[#68736C] hover:text-[#202A24] flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw className="h-3 w-3" /> Clear selected file
+              <RefreshCw className="h-3.5 w-3.5" /> Clear selected file
             </button>
           )}
         </div>
@@ -190,10 +190,10 @@ export const FileSafetyAnalyzer: React.FC = () => {
               savedRecord={savedRecord}
             />
           ) : (
-            <div className="cs-card border-dashed rounded-3xl p-10 text-center space-y-3">
+            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
               <FileIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-sm font-bold text-cs-ink">Awaiting File Selection</h3>
-              <p className="text-xs text-cs-inkMuted max-w-sm mx-auto leading-relaxed">
+              <h3 className="font-display text-base font-bold text-[#202A24]">Awaiting File Selection</h3>
+              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
                 Select a file to verify its binary signature, double extensions, PDF actions, and VirusTotal hash reputation.
               </p>
             </div>

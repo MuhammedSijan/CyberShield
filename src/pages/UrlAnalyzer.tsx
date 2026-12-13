@@ -88,25 +88,25 @@ export const UrlAnalyzer: React.FC = () => {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-cs-lavender border border-cs-border w-fit shrink-0">
-          <UrlIllustration className="w-14 h-14" />
+      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
+          <UrlIllustration className="w-12 h-12" />
         </div>
         <div className="space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-cs-cobalt">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#477B60]">
             Web Link Inspection
           </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-cs-ink tracking-tight">
+          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
             URL Safety Analyzer
           </h2>
-          <p className="text-xs sm:text-sm text-cs-inkMuted max-w-2xl">
+          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
             Parses URL structure, deceptive subdomains, IDN punycode, raw IP hosts, redirect parameters, and queries VirusTotal reputation without opening the destination.
           </p>
         </div>
       </div>
 
-      <div className="p-3.5 rounded-2xl bg-cs-surfaceAlt/80 border border-cs-border flex items-center gap-2.5 text-xs text-cs-inkMuted">
-        <ShieldAlert className="h-4 w-4 text-cs-teal shrink-0" />
+      <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] flex items-center gap-2.5 text-xs sm:text-sm text-[#202A24]">
+        <ShieldAlert className="h-4 w-4 text-[#477B60] shrink-0" />
         <span>
           Submitted URLs are never opened or navigated to in your browser. HTTPS alone is never treated as proof of safety.
         </span>
@@ -114,8 +114,8 @@ export const UrlAnalyzer: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-6">
-          <form onSubmit={handleSubmit} className="cs-card rounded-3xl p-6 space-y-4">
-            <label htmlFor="url-analyzer-input" className="block text-sm font-bold text-cs-ink">
+          <form onSubmit={handleSubmit} className="cs-card rounded-2xl p-6 space-y-4">
+            <label htmlFor="url-analyzer-input" className="block text-sm font-semibold text-[#202A24]">
               Target URL
             </label>
 
@@ -126,12 +126,12 @@ export const UrlAnalyzer: React.FC = () => {
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
                 placeholder="https://example.com/login"
-                className="flex-1 px-4 py-2.5 rounded-xl border border-cs-border bg-cs-bg text-cs-ink text-sm font-mono"
+                className="flex-1 h-11 px-4 rounded-xl border border-[#E3E9E3] bg-white text-[#202A24] text-sm font-mono placeholder:text-[#68736C]/70"
               />
               <button
                 type="submit"
                 disabled={isAnalyzing || aiLoading}
-                className="px-5 py-2.5 bg-cs-cobalt hover:bg-cs-cobaltHover disabled:opacity-60 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors shadow-cs-tactile flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                className="h-11 px-5 bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors shadow-cs-tactile flex items-center justify-center gap-2 shrink-0 cursor-pointer"
               >
                 {isAnalyzing || aiLoading ? (
                   <>
@@ -146,7 +146,7 @@ export const UrlAnalyzer: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-xs text-cs-inkMuted">
+            <div className="flex items-center justify-between text-xs text-[#68736C]">
               <span>Deterministic local rules + VirusTotal lookup</span>
               {urlInput && (
                 <button
@@ -157,19 +157,19 @@ export const UrlAnalyzer: React.FC = () => {
                     setAiExplanation(null);
                     setSavedRecord(null);
                   }}
-                  className="hover:text-cs-ink flex items-center gap-1 cursor-pointer"
+                  className="hover:text-[#202A24] font-medium flex items-center gap-1 cursor-pointer"
                 >
-                  <RefreshCw className="h-3 w-3" /> Clear
+                  <RefreshCw className="h-3.5 w-3.5" /> Clear
                 </button>
               )}
             </div>
           </form>
 
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cs-inkMuted">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
               Test Samples
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {samples.map((sample) => (
                 <button
                   key={sample.label}
@@ -178,10 +178,10 @@ export const UrlAnalyzer: React.FC = () => {
                     setUrlInput(sample.url);
                     void runAnalysis(sample.url);
                   }}
-                  className="p-3.5 rounded-2xl border border-cs-border bg-cs-surface hover:border-cs-cobalt/40 hover:bg-cs-lavender/35 text-left transition-colors cursor-pointer"
+                  className="p-3.5 rounded-xl border border-[#E3E9E3] bg-white hover:border-[#477B60]/50 hover:bg-[#EFF6F0]/60 text-left transition-colors cursor-pointer"
                 >
-                  <p className="text-xs font-bold text-cs-ink">{sample.label}</p>
-                  <p className="text-[11px] font-mono text-cs-inkMuted truncate mt-0.5">
+                  <p className="text-xs sm:text-sm font-semibold text-[#202A24]">{sample.label}</p>
+                  <p className="text-xs font-mono text-[#68736C] truncate mt-0.5">
                     {sample.url}
                   </p>
                 </button>
@@ -199,10 +199,10 @@ export const UrlAnalyzer: React.FC = () => {
               savedRecord={savedRecord}
             />
           ) : (
-            <div className="cs-card border-dashed rounded-3xl p-10 text-center space-y-3">
+            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
               <UrlIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-sm font-bold text-cs-ink">Enter a URL to Inspect</h3>
-              <p className="text-xs text-cs-inkMuted max-w-sm mx-auto leading-relaxed">
+              <h3 className="font-display text-base font-bold text-[#202A24]">Enter a URL to Inspect</h3>
+              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
                 Results display structural findings, evidence, VirusTotal reputation status, recommendations, and analysis limitations.
               </p>
             </div>

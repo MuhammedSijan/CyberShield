@@ -60,18 +60,18 @@ export const PhishingDetector: React.FC = () => {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-cs-lavender border border-cs-border w-fit shrink-0">
-          <PhishingIllustration className="w-14 h-14" />
+      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
+          <PhishingIllustration className="w-12 h-12" />
         </div>
         <div className="space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-cs-coral">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#D65C5C]">
             Social Engineering Inspection
           </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-cs-ink tracking-tight">
+          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
             Phishing &amp; Scam Detector
           </h2>
-          <p className="text-xs sm:text-sm text-cs-inkMuted max-w-2xl">
+          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
             Inspect SMS alerts, emails, chat messages, internship offers, payment notifications, and delivery notices for credential harvesting, urgency coercion, and risky embedded links.
           </p>
         </div>
@@ -79,8 +79,8 @@ export const PhishingDetector: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-6">
-          <form onSubmit={handleSubmit} className="cs-card rounded-3xl p-6 space-y-4">
-            <label htmlFor="phishing-input" className="block text-sm font-bold text-cs-ink">
+          <form onSubmit={handleSubmit} className="cs-card rounded-2xl p-6 space-y-4">
+            <label htmlFor="phishing-input" className="block text-sm font-semibold text-[#202A24]">
               Message Content
             </label>
 
@@ -90,7 +90,7 @@ export const PhishingDetector: React.FC = () => {
               onChange={(e) => setMessageText(e.target.value)}
               rows={8}
               placeholder="Paste email body, SMS, chat message, internship offer, or delivery alert..."
-              className="w-full p-3.5 rounded-2xl border border-cs-border bg-cs-bg text-cs-ink text-xs sm:text-sm leading-relaxed"
+              className="w-full p-3.5 rounded-xl border border-[#E3E9E3] bg-white text-[#202A24] text-sm leading-relaxed placeholder:text-[#68736C]/70"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -102,7 +102,7 @@ export const PhishingDetector: React.FC = () => {
                   setAiExplanation(null);
                   setSavedRecord(null);
                 }}
-                className="px-3.5 py-2 rounded-xl border border-cs-border text-xs font-bold text-cs-inkMuted hover:bg-cs-surfaceAlt flex items-center gap-1.5 cursor-pointer"
+                className="h-10 px-4 rounded-xl border border-[#E3E9E3] bg-white text-xs sm:text-sm font-semibold text-[#68736C] hover:text-[#202A24] hover:bg-[#F0F5F0] flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" /> Reset
               </button>
@@ -110,7 +110,7 @@ export const PhishingDetector: React.FC = () => {
               <button
                 type="submit"
                 disabled={isAnalyzing || aiLoading}
-                className="px-5 py-2.5 bg-cs-cobalt hover:bg-cs-cobaltHover disabled:opacity-60 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors shadow-cs-tactile flex items-center gap-1.5 cursor-pointer"
+                className="h-11 px-5 bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors shadow-cs-tactile flex items-center gap-2 cursor-pointer"
               >
                 {isAnalyzing || aiLoading ? (
                   <>
@@ -127,7 +127,7 @@ export const PhishingDetector: React.FC = () => {
           </form>
 
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cs-inkMuted">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
               Sample Messages
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -139,13 +139,13 @@ export const PhishingDetector: React.FC = () => {
                     setMessageText(sample.text);
                     void runAnalysis(sample.text);
                   }}
-                  className="p-3.5 rounded-2xl border border-cs-border bg-cs-surface hover:border-cs-cobalt/40 hover:bg-cs-lavender/35 text-left transition-colors cursor-pointer space-y-1.5"
+                  className="p-3.5 rounded-xl border border-[#E3E9E3] bg-white hover:border-[#477B60]/50 hover:bg-[#EFF6F0]/60 text-left transition-colors cursor-pointer space-y-1.5"
                 >
-                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-cs-lavender text-cs-cobalt">
+                  <span className="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#EFF6F0] text-[#477B60] border border-[#DDECE1]">
                     {sample.source}
                   </span>
-                  <p className="text-xs font-bold text-cs-ink truncate">{sample.label}</p>
-                  <p className="text-[11px] text-cs-inkMuted truncate">{sample.text}</p>
+                  <p className="text-xs sm:text-sm font-semibold text-[#202A24] truncate">{sample.label}</p>
+                  <p className="text-xs text-[#68736C] truncate">{sample.text}</p>
                 </button>
               ))}
             </div>
@@ -161,10 +161,10 @@ export const PhishingDetector: React.FC = () => {
               savedRecord={savedRecord}
             />
           ) : (
-            <div className="cs-card border-dashed rounded-3xl p-10 text-center space-y-3">
+            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
               <PhishingIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-sm font-bold text-cs-ink">Awaiting Message Input</h3>
-              <p className="text-xs text-cs-inkMuted max-w-sm mx-auto leading-relaxed">
+              <h3 className="font-display text-base font-bold text-[#202A24]">Awaiting Message Input</h3>
+              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
                 Paste suspicious text to inspect credential lures, coercive urgency, payment scams, and embedded links.
               </p>
             </div>

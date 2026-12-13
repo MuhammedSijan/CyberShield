@@ -84,21 +84,12 @@ const DEFAULT_PREFERENCES: UserPreferences = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function applyThemeToDocument(theme: UserPreferences['theme']) {
+function applyThemeToDocument(_theme?: UserPreferences['theme']) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const resolvedDark =
-    theme === 'dark' ||
-    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-
-  if (resolvedDark) {
-    root.classList.add('dark');
-    root.classList.remove('light');
-  } else {
-    root.classList.add('light');
-    root.classList.remove('dark');
-  }
-  localStorage.setItem('theme', theme);
+  root.classList.add('light');
+  root.classList.remove('dark');
+  localStorage.setItem('theme', 'light');
 }
 
 function buildFallbackUser(fbUser: FirebaseUser): User {
@@ -108,7 +99,7 @@ function buildFallbackUser(fbUser: FirebaseUser): User {
   const lastName = fbUser.isAnonymous ? 'Analyst' : nameParts.slice(1).join(' ');
   const displayName = `${firstName}${lastName ? ` ${lastName}` : ''}`.trim();
 
-  const savedTheme = (localStorage.getItem('theme') as UserPreferences['theme']) || 'light';
+  const savedTheme: UserPreferences['theme'] = 'light';
 
   return {
     uid: fbUser.uid,
@@ -347,12 +338,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!isMounted || !snap.exists()) return;
             const data = snap.data() as Partial<UserPreferences>;
             const mergedPrefs: UserPreferences = {
-              theme: data.theme || DEFAULT_PREFERENCES.theme,
+              theme: 'light',
               reducedMotion: Boolean(data.reducedMotion),
               rememberLogin: data.rememberLogin ?? true,
               saveHistory: data.saveHistory ?? true,
             };
-            applyThemeToDocument(mergedPrefs.theme);
+            applyThemeToDocument('light');
             localStorage.setItem('cfg_motion', mergedPrefs.reducedMotion.toString());
             localStorage.setItem('cfg_save_history', mergedPrefs.saveHistory.toString());
             localStorage.setItem('cfg_remember_login', mergedPrefs.rememberLogin.toString());

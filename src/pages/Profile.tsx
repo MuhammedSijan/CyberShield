@@ -31,6 +31,17 @@ export const Profile: React.FC = () => {
     }
   }, [user]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowEditModal(false);
+        setShowPwdModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const loginMethod = guestMode
     ? 'Anonymous Guest Session'
     : user?.provider === 'google.com'
@@ -113,62 +124,62 @@ export const Profile: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 text-left">
-      <div className="border-b border-cs-border pb-5 space-y-1">
-        <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-cs-ink tracking-tight">
+      <div className="border-b border-[#E3E9E3] pb-5 space-y-1">
+        <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
           Account Profile
         </h2>
-        <p className="text-xs sm:text-sm text-cs-inkMuted">
+        <p className="text-sm text-[#68736C]">
           Manage your CyberShield identity and review recorded scan statistics.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 cs-card rounded-3xl p-6 space-y-5">
+        <div className="lg:col-span-5 cs-card rounded-2xl p-6 space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
             {user?.photoURL && !guestMode ? (
               <img
                 src={user.photoURL}
                 alt={user.displayName}
-                className="h-20 w-20 rounded-full object-cover border border-cs-border"
+                className="h-20 w-20 rounded-full object-cover border border-[#E3E9E3]"
               />
             ) : (
-              <div className="h-20 w-20 rounded-full bg-cs-lavender border border-cs-border text-cs-cobalt flex items-center justify-center text-2xl font-bold">
+              <div className="h-20 w-20 rounded-full bg-[#EFF6F0] border border-[#DDECE1] text-[#477B60] flex items-center justify-center text-2xl font-bold">
                 {initials}
               </div>
             )}
 
             <div>
-              <h3 className="font-display text-lg font-bold text-cs-ink">
+              <h3 className="font-display text-lg font-bold text-[#202A24]">
                 {guestMode ? 'Guest Analyst' : user?.displayName || 'Analyst'}
               </h3>
-              <p className="text-xs text-cs-inkMuted">
+              <p className="text-xs sm:text-sm text-[#68736C]">
                 {guestMode ? 'Temporary anonymous session' : user?.email}
               </p>
             </div>
           </div>
 
-          <div className="border-t border-cs-border pt-4 space-y-3 text-xs">
+          <div className="border-t border-[#E3E9E3] pt-4 space-y-3 text-xs sm:text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-cs-inkMuted flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5 text-cs-cobalt" /> Email
+              <span className="text-[#68736C] flex items-center gap-1.5">
+                <Mail className="h-4 w-4 text-[#477B60]" /> Email
               </span>
-              <span className="font-semibold text-cs-ink truncate max-w-[200px]">
+              <span className="font-semibold text-[#202A24] truncate max-w-[200px]">
                 {guestMode ? 'None (Guest)' : user?.email || '—'}
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-cs-inkMuted flex items-center gap-1.5">
-                <Lock className="h-3.5 w-3.5 text-cs-cobalt" /> Provider
+              <span className="text-[#68736C] flex items-center gap-1.5">
+                <Lock className="h-4 w-4 text-[#477B60]" /> Provider
               </span>
-              <span className="font-semibold text-cs-ink">{loginMethod}</span>
+              <span className="font-semibold text-[#202A24]">{loginMethod}</span>
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-cs-inkMuted flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-cs-cobalt" /> Member Since
+              <span className="text-[#68736C] flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-[#477B60]" /> Member Since
               </span>
-              <span className="font-semibold text-cs-ink">{joinedDate}</span>
+              <span className="font-semibold text-[#202A24]">{joinedDate}</span>
             </div>
           </div>
 
@@ -177,9 +188,9 @@ export const Profile: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowEditModal(true)}
-                className="py-2.5 px-3 rounded-xl border border-cs-border hover:bg-cs-surfaceAlt text-xs font-bold text-cs-ink flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 px-3 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-sm font-semibold text-[#202A24] flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Edit3 className="h-3.5 w-3.5" /> Edit Name
+                <Edit3 className="h-4 w-4" /> Edit Name
               </button>
             )}
 
@@ -187,9 +198,9 @@ export const Profile: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowPwdModal(true)}
-                className="py-2.5 px-3 rounded-xl border border-cs-border hover:bg-cs-surfaceAlt text-xs font-bold text-cs-ink flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 px-3 rounded-xl border border-[#E3E9E3] bg-white hover:bg-[#F0F5F0] text-sm font-semibold text-[#202A24] flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Lock className="h-3.5 w-3.5" /> Change Password
+                <Lock className="h-4 w-4" /> Change Password
               </button>
             )}
 
@@ -197,44 +208,44 @@ export const Profile: React.FC = () => {
               type="button"
               disabled={totalScans === 0}
               onClick={() => generatePDFReport(scans, user)}
-              className="sm:col-span-2 py-2.5 px-4 rounded-xl bg-cs-cobalt hover:bg-cs-cobaltHover disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+              className="sm:col-span-2 h-11 px-4 rounded-xl bg-[#477B60] hover:bg-[#3A664F] disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
             >
-              <Download className="h-3.5 w-3.5" /> Export Audit PDF ({totalScans})
+              <Download className="h-4 w-4" /> Export Audit PDF ({totalScans})
             </button>
           </div>
         </div>
 
         <div className="lg:col-span-7 space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="cs-card rounded-2xl p-4 text-center">
-              <p className="font-display text-2xl font-extrabold text-cs-ink">{totalScans}</p>
-              <p className="text-[11px] text-cs-inkMuted mt-1">Total Scans</p>
+          <div className="cs-card rounded-2xl grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E3E9E3]">
+            <div className="p-4 text-center">
+              <p className="font-display text-2xl font-bold text-[#202A24]">{totalScans}</p>
+              <p className="text-xs text-[#68736C] mt-1">Total Scans</p>
             </div>
-            <div className="cs-card rounded-2xl p-4 text-center">
-              <p className="font-display text-2xl font-extrabold text-cs-teal">
+            <div className="p-4 text-center">
+              <p className="font-display text-2xl font-bold text-[#31845B]">
                 {riskDistribution.cleanOrLow}
               </p>
-              <p className="text-[11px] text-cs-inkMuted mt-1">Low / No Risk</p>
+              <p className="text-xs text-[#68736C] mt-1">Low / No Risk</p>
             </div>
-            <div className="cs-card rounded-2xl p-4 text-center">
-              <p className="font-display text-2xl font-extrabold text-amber-600 dark:text-amber-400">
+            <div className="p-4 text-center">
+              <p className="font-display text-2xl font-bold text-[#C58A35]">
                 {riskDistribution.suspicious}
               </p>
-              <p className="text-[11px] text-cs-inkMuted mt-1">Suspicious</p>
+              <p className="text-xs text-[#68736C] mt-1">Suspicious</p>
             </div>
-            <div className="cs-card rounded-2xl p-4 text-center">
-              <p className="font-display text-2xl font-extrabold text-cs-coral">
+            <div className="p-4 text-center">
+              <p className="font-display text-2xl font-bold text-[#D65C5C]">
                 {riskDistribution.highOrMalicious}
               </p>
-              <p className="text-[11px] text-cs-inkMuted mt-1">High / Malicious</p>
+              <p className="text-xs text-[#68736C] mt-1">High / Malicious</p>
             </div>
           </div>
 
-          <div className="cs-card rounded-3xl p-6 space-y-3">
-            <h3 className="font-display text-sm font-bold text-cs-ink flex items-center gap-2">
-              <Shield className="h-4 w-4 text-cs-cobalt" /> Data Isolation Guarantees
+          <div className="cs-card rounded-2xl p-6 space-y-3">
+            <h3 className="font-display text-base font-bold text-[#202A24] flex items-center gap-2">
+              <Shield className="h-4 w-4 text-[#477B60]" /> Data Isolation Guarantees
             </h3>
-            <ul className="space-y-2 text-xs text-cs-inkMuted list-disc list-inside leading-relaxed">
+            <ul className="space-y-2 text-sm text-[#68736C] list-disc list-inside leading-relaxed">
               <li>Firestore security rules restrict all profile, settings, and history documents strictly to your authenticated UID.</li>
               <li>Raw passwords checked or generated locally are never saved to Firestore or sent to AI services.</li>
               <li>Detected API keys and secrets are masked before display and never transmitted to Gemini.</li>
@@ -244,37 +255,50 @@ export const Profile: React.FC = () => {
       </div>
 
       {showEditModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-cs-ink/45 backdrop-blur-xs">
-          <div className="w-full max-w-md cs-card rounded-3xl p-6 space-y-4 shadow-cs-md">
-            <div className="flex items-center justify-between pb-2 border-b border-cs-border">
-              <h3 className="font-display text-sm font-bold text-cs-ink">Edit Profile Name</h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#202A24]/35"
+          onClick={() => setShowEditModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white border border-[#E3E9E3] rounded-2xl p-6 space-y-4 shadow-cs-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#E3E9E3]">
+              <h3 className="font-display text-base font-bold text-[#202A24]">Edit Profile Name</h3>
               <button
                 type="button"
                 onClick={() => setShowEditModal(false)}
-                className="text-cs-inkMuted hover:text-cs-ink cursor-pointer"
+                aria-label="Close modal"
+                className="text-[#68736C] hover:text-[#202A24] cursor-pointer p-1"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleEditSubmit} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-cs-ink">First Name</label>
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="edit-first-name" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                  First Name
+                </label>
                 <input
+                  id="edit-first-name"
                   type="text"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                   required
-                  className="w-full px-3 py-2 rounded-xl border border-cs-border bg-cs-bg text-sm text-cs-ink"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-cs-ink">Last Name</label>
+              <div className="space-y-1.5">
+                <label htmlFor="edit-last-name" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                  Last Name
+                </label>
                 <input
+                  id="edit-last-name"
                   type="text"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-cs-border bg-cs-bg text-sm text-cs-ink"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
                 />
               </div>
 
@@ -282,16 +306,16 @@ export const Profile: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-cs-inkMuted cursor-pointer"
+                  className="h-10 px-4 text-sm font-medium text-[#68736C] hover:text-[#202A24] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="px-4 py-2 rounded-xl bg-cs-cobalt hover:bg-cs-cobaltHover text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-5 rounded-xl bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
-                  {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {savingProfile && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Save</span>
                 </button>
               </div>
@@ -301,48 +325,64 @@ export const Profile: React.FC = () => {
       )}
 
       {showPwdModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-cs-ink/45 backdrop-blur-xs">
-          <div className="w-full max-w-md cs-card rounded-3xl p-6 space-y-4 shadow-cs-md">
-            <div className="flex items-center justify-between pb-2 border-b border-cs-border">
-              <h3 className="font-display text-sm font-bold text-cs-ink">Change Password</h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#202A24]/35"
+          onClick={() => setShowPwdModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white border border-[#E3E9E3] rounded-2xl p-6 space-y-4 shadow-cs-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#E3E9E3]">
+              <h3 className="font-display text-base font-bold text-[#202A24]">Change Password</h3>
               <button
                 type="button"
                 onClick={() => setShowPwdModal(false)}
-                className="text-cs-inkMuted hover:text-cs-ink cursor-pointer"
+                aria-label="Close modal"
+                className="text-[#68736C] hover:text-[#202A24] cursor-pointer p-1"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handlePwdSubmit} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-cs-ink">Current Password</label>
+            <form onSubmit={handlePwdSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="pwd-current" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                  Current Password
+                </label>
                 <input
+                  id="pwd-current"
                   type="password"
                   value={oldPassword}
                   onChange={(e) => setOldPassword(e.target.value)}
                   required
-                  className="w-full px-3 py-2 rounded-xl border border-cs-border bg-cs-bg text-sm text-cs-ink"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-cs-ink">New Password</label>
+              <div className="space-y-1.5">
+                <label htmlFor="pwd-new" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                  New Password
+                </label>
                 <input
+                  id="pwd-new"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
-                  className="w-full px-3 py-2 rounded-xl border border-cs-border bg-cs-bg text-sm text-cs-ink"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-cs-ink">Confirm New Password</label>
+              <div className="space-y-1.5">
+                <label htmlFor="pwd-confirm" className="block text-xs sm:text-sm font-medium text-[#202A24]">
+                  Confirm New Password
+                </label>
                 <input
+                  id="pwd-confirm"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
-                  className="w-full px-3 py-2 rounded-xl border border-cs-border bg-cs-bg text-sm text-cs-ink"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E3E9E3] bg-white text-sm text-[#202A24]"
                 />
               </div>
 
@@ -350,16 +390,16 @@ export const Profile: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPwdModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-cs-inkMuted cursor-pointer"
+                  className="h-10 px-4 text-sm font-medium text-[#68736C] hover:text-[#202A24] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingPwd}
-                  className="px-4 py-2 rounded-xl bg-cs-cobalt hover:bg-cs-cobaltHover text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-5 rounded-xl bg-[#477B60] hover:bg-[#3A664F] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
-                  {savingPwd && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {savingPwd && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Update Password</span>
                 </button>
               </div>

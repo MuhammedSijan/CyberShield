@@ -5,15 +5,8 @@ import { Navbar, SidebarNav } from '../components/common/Navbar';
 import { Footer } from '../components/common/Footer';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
 import { FloatingShieldAI } from '../components/common/FloatingShieldAI';
-import { useAuth } from '../context/AuthContext';
 
 export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('theme');
-    return saved === 'dark' ? 'dark' : 'light';
-  });
-
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('cs_sidebar_collapsed') === 'true';
   });
@@ -25,30 +18,15 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
   const location = useLocation();
 
   useEffect(() => {
-    if (user?.preferences?.theme && user.preferences.theme !== 'system') {
-      setTheme(user.preferences.theme);
-    }
-  }, [user?.preferences?.theme]);
-
-  useEffect(() => {
-    localStorage.setItem('theme', theme);
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    } else {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    }
-  }, [theme]);
+    root.classList.add('light');
+    root.classList.remove('dark');
+    localStorage.setItem('theme', 'light');
+  }, []);
 
   useEffect(() => {
     const handleSettingsUpdate = () => {
       setReduceMotion(localStorage.getItem('cfg_motion') === 'true');
-      const storedTheme = localStorage.getItem('theme');
-      if (storedTheme === 'light' || storedTheme === 'dark') {
-        setTheme(storedTheme);
-      }
     };
     window.addEventListener('storage', handleSettingsUpdate);
     window.addEventListener('settings-update', handleSettingsUpdate);
@@ -57,10 +35,6 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       window.removeEventListener('settings-update', handleSettingsUpdate);
     };
   }, []);
-
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -72,16 +46,16 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
   return (
     <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
-      <div className="min-h-screen flex bg-cs-bg text-cs-ink transition-colors">
+      <div className="min-h-screen flex bg-[#F8FAF8] text-[#202A24]">
         {/* Collapsible Desktop Sidebar */}
         <motion.aside
           initial={false}
           animate={{ width: sidebarCollapsed ? 76 : 256 }}
           transition={{ duration: 0.2, ease: 'easeInOut' }}
-          className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 border-r border-cs-border bg-cs-surface z-30 overflow-visible"
+          className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#E3E9E3] bg-white z-30 overflow-visible"
         >
           <div
-            className={`h-16 flex items-center border-b border-cs-border shrink-0 ${
+            className={`h-16 flex items-center border-b border-[#E3E9E3] shrink-0 ${
               sidebarCollapsed ? 'justify-center px-2' : 'px-4'
             }`}
           >
@@ -93,36 +67,30 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
           <SidebarNav collapsed={sidebarCollapsed} />
 
           <div
-            className={`px-3 py-3 border-t border-cs-border text-[11px] font-medium text-cs-inkMuted ${
-              sidebarCollapsed ? 'text-center' : 'px-4'
+            className={`p-3.5 border-t border-[#E3E9E3] text-xs font-medium text-[#68736C] ${
+              sidebarCollapsed ? 'text-center' : ''
             }`}
           >
-            {sidebarCollapsed ? 'Local' : 'AI-Assisted • Local-First'}
+            {sidebarCollapsed ? 'Local' : 'Local-First • AI-Assisted'}
           </div>
         </motion.aside>
 
-        {/* Main Content Column — Automatically expands when sidebar collapses */}
+        {/* Main Workspace Container */}
         <div
-          className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-in-out ${
+          className={`flex-1 flex flex-col min-h-screen min-w-0 transition-[padding] duration-200 ${
             sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'
           }`}
         >
-          <Navbar
-            theme={theme}
-            toggleTheme={toggleTheme}
-            sidebarCollapsed={sidebarCollapsed}
-            onToggleSidebar={toggleSidebar}
-          />
+          <Navbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
 
-          <main className="flex-1 flex flex-col w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
+          <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-24">
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}
-                initial={{ opacity: 0, y: 4 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.14, ease: 'easeOut' }}
-                className="flex-1 flex flex-col w-full"
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
               >
                 {children}
               </motion.div>
@@ -132,7 +100,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
           <Footer />
         </div>
 
-        {/* Floating ShieldAI Assistant (always accessible across authenticated pages) */}
+        {/* Persistent Floating ShieldAI Assistant */}
         <FloatingShieldAI />
       </div>
     </MotionConfig>

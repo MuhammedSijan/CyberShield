@@ -174,69 +174,69 @@ export const QrScanner: React.FC = () => {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 text-left">
-      <div className="cs-card rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-        <div className="p-3 rounded-2xl bg-cs-lavender border border-cs-border w-fit shrink-0">
-          <QrIllustration className="w-14 h-14" />
+      <div className="cs-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+        <div className="p-3 rounded-2xl bg-[#EFF6F0] border border-[#DDECE1] w-fit shrink-0">
+          <QrIllustration className="w-12 h-12" />
         </div>
         <div className="space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-cs-cobalt">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#477B60]">
             Optical Matrix Inspection
           </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-cs-ink tracking-tight">
+          <h2 className="font-display text-3xl font-bold text-[#202A24] tracking-tight">
             QR Code Safety Checker
           </h2>
-          <p className="text-xs sm:text-sm text-cs-inkMuted max-w-2xl">
+          <p className="text-sm text-[#68736C] max-w-2xl leading-relaxed">
             Extracts QR code contents locally in the browser and inspects destination URLs through the URL Analyzer and VirusTotal without navigating automatically.
           </p>
         </div>
       </div>
 
-      <div className="p-3.5 rounded-2xl bg-cs-surfaceAlt/80 border border-cs-border flex items-center gap-2.5 text-xs text-cs-inkMuted">
-        <ShieldAlert className="h-4 w-4 text-cs-teal shrink-0" />
+      <div className="p-4 rounded-xl bg-[#EFF6F0] border border-[#DDECE1] flex items-center gap-2.5 text-xs sm:text-sm text-[#202A24]">
+        <ShieldAlert className="h-4 w-4 text-[#477B60] shrink-0" />
         <span>Decoded URLs are displayed as plain text for inspection and are never launched automatically.</span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-6">
-          <div className="cs-card rounded-3xl p-6 space-y-4">
-            <h3 className="text-sm font-bold text-cs-ink">Upload QR Image or Scan via Camera</h3>
+          <div className="cs-card rounded-2xl p-6 space-y-4">
+            <h3 className="font-display text-base font-bold text-[#202A24]">Upload QR Image or Scan via Camera</h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="border-2 border-dashed border-cs-border hover:border-cs-cobalt rounded-2xl p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-cs-bg min-h-[190px] transition-colors">
+              <label className="border-2 border-dashed border-[#E3E9E3] hover:border-[#477B60] rounded-2xl p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-[#F8FAF8] min-h-[190px] transition-colors">
                 <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                <UploadCloud className="h-7 w-7 text-cs-cobalt mb-2" />
-                <span className="text-xs font-bold text-cs-ink">Upload QR Image</span>
-                <span className="text-[11px] text-cs-inkMuted mt-1">PNG, JPG, WebP, or screenshot</span>
+                <UploadCloud className="h-7 w-7 text-[#477B60] mb-2" />
+                <span className="text-sm font-semibold text-[#202A24]">Upload QR Image</span>
+                <span className="text-xs text-[#68736C] mt-1">PNG, JPG, WebP, or screenshot</span>
                 {selectedSourceName && (
-                  <span className="mt-2.5 px-2.5 py-0.5 rounded-full bg-cs-lavender text-cs-cobalt text-[10px] font-mono truncate max-w-[160px]">
+                  <span className="mt-2.5 px-2.5 py-0.5 rounded-full bg-[#EFF6F0] border border-[#DDECE1] text-[#477B60] text-xs font-mono truncate max-w-[170px]">
                     {selectedSourceName}
                   </span>
                 )}
               </label>
 
-              <div className="border border-cs-border rounded-2xl p-4 flex flex-col items-center justify-center text-center bg-cs-bg min-h-[190px]">
+              <div className="border border-[#E3E9E3] rounded-2xl p-4 flex flex-col items-center justify-center text-center bg-[#F8FAF8] min-h-[190px]">
                 {isCameraActive ? (
-                  <div className="relative w-full h-[155px] rounded-xl overflow-hidden bg-black">
+                  <div className="relative w-full h-[155px] rounded-xl overflow-hidden bg-[#202A24]">
                     <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
                     <canvas ref={canvasRef} className="hidden" />
                     <button
                       type="button"
                       onClick={stopCamera}
-                      className="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-lg bg-cs-coral text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                      className="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-[#D65C5C] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     >
-                      <VideoOff className="h-3 w-3" /> Stop
+                      <VideoOff className="h-3.5 w-3.5" /> Stop
                     </button>
                   </div>
                 ) : (
                   <>
-                    <Camera className="h-7 w-7 text-cs-teal mb-2" />
-                    <span className="text-xs font-bold text-cs-ink">Camera Scanner</span>
-                    <span className="text-[11px] text-cs-inkMuted mt-1">Scan a QR code with your webcam</span>
-                    {cameraError && <p className="text-[10px] text-cs-coral mt-1">{cameraError}</p>}
+                    <Camera className="h-7 w-7 text-[#31845B] mb-2" />
+                    <span className="text-sm font-semibold text-[#202A24]">Camera Scanner</span>
+                    <span className="text-xs text-[#68736C] mt-1">Scan a QR code with your webcam</span>
+                    {cameraError && <p className="text-xs text-[#D65C5C] mt-1.5">{cameraError}</p>}
                     <button
                       type="button"
                       onClick={startCamera}
-                      className="mt-3 px-3.5 py-1.5 bg-cs-cobalt hover:bg-cs-cobaltHover text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                      className="mt-3 h-9 px-4 bg-[#477B60] hover:bg-[#3A664F] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                     >
                       Start Camera
                     </button>
@@ -245,34 +245,34 @@ export const QrScanner: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs text-cs-inkMuted">
+            <div className="flex items-center justify-between text-xs text-[#68736C]">
               <span>Local optical decode via jsQR</span>
               {(selectedSourceName || decodedContent) && (
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="hover:text-cs-ink flex items-center gap-1 cursor-pointer"
+                  className="hover:text-[#202A24] font-medium flex items-center gap-1 cursor-pointer"
                 >
-                  <RefreshCw className="h-3 w-3" /> Reset
+                  <RefreshCw className="h-3.5 w-3.5" /> Reset
                 </button>
               )}
             </div>
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cs-inkMuted">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
               Sample Decoded Payloads
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {samplePayloads.map((sample) => (
                 <button
                   key={sample.label}
                   type="button"
                   onClick={() => void evaluatePayload(sample.content, sample.label)}
-                  className="p-3.5 rounded-2xl border border-cs-border bg-cs-surface hover:border-cs-cobalt/40 hover:bg-cs-lavender/35 text-left transition-colors cursor-pointer"
+                  className="p-3.5 rounded-xl border border-[#E3E9E3] bg-white hover:border-[#477B60]/50 hover:bg-[#EFF6F0]/60 text-left transition-colors cursor-pointer"
                 >
-                  <p className="text-xs font-bold text-cs-ink">{sample.label}</p>
-                  <p className="text-[11px] font-mono text-cs-inkMuted truncate mt-0.5">
+                  <p className="text-xs sm:text-sm font-semibold text-[#202A24]">{sample.label}</p>
+                  <p className="text-xs font-mono text-[#68736C] truncate mt-0.5">
                     {sample.content}
                   </p>
                 </button>
@@ -283,18 +283,18 @@ export const QrScanner: React.FC = () => {
 
         <div className="lg:col-span-6 space-y-4">
           {(isAnalyzing || aiLoading) && !result && (
-            <div className="cs-card rounded-3xl p-8 flex items-center justify-center gap-2 text-xs text-cs-inkMuted">
-              <Loader2 className="h-4 w-4 animate-spin text-cs-cobalt" />
+            <div className="cs-card rounded-2xl p-8 flex items-center justify-center gap-2 text-sm text-[#68736C]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#477B60]" />
               <span>Decoding &amp; analyzing QR payload...</span>
             </div>
           )}
 
           {decodedContent && (
             <div className="cs-card rounded-2xl p-4 space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-cs-inkMuted">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#68736C]">
                 Original Decoded Content (Not Auto-Opened)
               </span>
-              <p className="font-mono text-xs text-cs-ink break-all select-all p-2.5 rounded-xl bg-cs-bg border border-cs-border">
+              <p className="font-mono text-xs text-[#202A24] break-all select-all p-3 rounded-xl bg-[#F8FAF8] border border-[#E3E9E3]">
                 {decodedContent}
               </p>
             </div>
@@ -308,10 +308,10 @@ export const QrScanner: React.FC = () => {
               savedRecord={savedRecord}
             />
           ) : (
-            <div className="cs-card border-dashed rounded-3xl p-10 text-center space-y-3">
+            <div className="cs-card border-dashed rounded-2xl p-10 text-center space-y-3">
               <QrIllustration className="w-14 h-14 mx-auto" />
-              <h3 className="font-display text-sm font-bold text-cs-ink">Awaiting QR Code</h3>
-              <p className="text-xs text-cs-inkMuted max-w-sm mx-auto leading-relaxed">
+              <h3 className="font-display text-base font-bold text-[#202A24]">Awaiting QR Code</h3>
+              <p className="text-sm text-[#68736C] max-w-sm mx-auto leading-relaxed">
                 Upload a QR image or use your camera to inspect decoded text or URL destinations safely.
               </p>
             </div>

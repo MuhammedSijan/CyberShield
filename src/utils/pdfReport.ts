@@ -62,8 +62,8 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
   <style>
     @page { size: A4; margin: 14mm; }
     body {
-      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #202735;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #202A24;
       background: #FFFFFF;
       margin: 0;
       padding: 0;
@@ -74,13 +74,13 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      border-bottom: 2px solid #356AE6;
+      border-bottom: 2px solid #477B60;
       padding-bottom: 12px;
       margin-bottom: 18px;
     }
-    .brand { font-size: 19pt; font-weight: 800; color: #202735; }
-    .brand span { color: #356AE6; }
-    .meta { font-size: 9pt; color: #525C6E; margin-top: 2px; }
+    .brand { font-family: "Manrope", "Inter", sans-serif; font-size: 19pt; font-weight: 800; color: #202A24; }
+    .brand span { color: #477B60; }
+    .meta { font-size: 9pt; color: #68736C; margin-top: 2px; }
     .summary-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -88,24 +88,24 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
       margin-bottom: 20px;
     }
     .summary-card {
-      border: 1px solid #E2DDD0;
+      border: 1px solid #E3E9E3;
       border-radius: 10px;
       padding: 10px;
-      background: #F7F5EF;
+      background: #F8FAF8;
     }
-    .summary-card .label { font-size: 7.5pt; text-transform: uppercase; color: #525C6E; font-weight: 700; }
+    .summary-card .label { font-size: 7.5pt; text-transform: uppercase; color: #68736C; font-weight: 700; }
     .summary-card .value { font-size: 15pt; font-weight: 800; margin-top: 2px; }
     .section-title {
       font-size: 11pt;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.4px;
-      border-bottom: 1px solid #E2DDD0;
+      border-bottom: 1px solid #E3E9E3;
       padding-bottom: 5px;
       margin: 18px 0 12px 0;
     }
     .report-card {
-      border: 1px solid #E2DDD0;
+      border: 1px solid #E3E9E3;
       border-radius: 10px;
       padding: 12px;
       margin-bottom: 12px;
@@ -120,27 +120,27 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
     }
     .report-title { font-weight: 700; font-size: 10.5pt; }
     .badge { font-size: 8pt; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
-    .badge-safe { background: #EDF8F5; color: #1D6E60; border: 1px solid #55B8A5; }
-    .badge-suspicious { background: #FEF7E6; color: #92400E; border: 1px solid #F59E0B; }
-    .badge-danger { background: #FDF0EC; color: #9F2D1C; border: 1px solid #F18B72; }
-    .badge-muted { background: #EFECE3; color: #525C6E; border: 1px solid #E2DDD0; }
+    .badge-safe { background: #EFF6F0; color: #246646; border: 1px solid #DDECE1; }
+    .badge-suspicious { background: #FDF6EA; color: #9A681E; border: 1px solid #C58A35; }
+    .badge-danger { background: #FDF0F0; color: #B83B3B; border: 1px solid #D65C5C; }
+    .badge-muted { background: #F0F5F0; color: #68736C; border: 1px solid #E3E9E3; }
     .mono-box {
       font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-      background: #F7F5EF;
+      background: #F8FAF8;
       padding: 5px 8px;
       border-radius: 6px;
       font-size: 8.5pt;
       word-break: break-all;
       margin: 6px 0;
     }
-    .detail-row { font-size: 9pt; color: #202735; margin-top: 4px; }
-    ul { margin: 4px 0 0 18px; padding: 0; font-size: 8.8pt; color: #525C6E; }
+    .detail-row { font-size: 9pt; color: #202A24; margin-top: 4px; }
+    ul { margin: 4px 0 0 18px; padding: 0; font-size: 8.8pt; color: #68736C; }
     .footer {
       margin-top: 24px;
       padding-top: 8px;
-      border-top: 1px solid #E2DDD0;
+      border-top: 1px solid #E3E9E3;
       font-size: 8pt;
-      color: #525C6E;
+      color: #68736C;
       display: flex;
       justify-content: space-between;
     }
@@ -166,15 +166,15 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
     </div>
     <div class="summary-card">
       <div class="label">Low / No Risk</div>
-      <div class="value" style="color:#1D6E60;">${cleanOrLowCount}</div>
+      <div class="value" style="color:#31845B;">${cleanOrLowCount}</div>
     </div>
     <div class="summary-card">
       <div class="label">Suspicious</div>
-      <div class="value" style="color:#92400E;">${suspiciousCount}</div>
+      <div class="value" style="color:#C58A35;">${suspiciousCount}</div>
     </div>
     <div class="summary-card">
       <div class="label">High / Malicious</div>
-      <div class="value" style="color:#9F2D1C;">${highRiskCount}</div>
+      <div class="value" style="color:#D65C5C;">${highRiskCount}</div>
     </div>
   </div>
 

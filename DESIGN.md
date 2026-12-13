@@ -2,77 +2,49 @@
 
 ## 1. Visual Identity & Creative Direction
 
-CyberShield uses a **warm, approachable, illustrated cybersecurity visual identity**. Rather than dark neon dashboards or generic SaaS templates, the interface pairs calm warm-ivory reading surfaces with structured geometric vector illustrations, tactile cards, and purposeful status accents.
+CyberShield uses a **calm, structured, fixed light-theme visual identity** designed for clarity, readability, and trustworthy security inspection. Dominant crisp white surfaces sit on an ultra-light sage-ivory canvas with restrained forest-green accents, deep charcoal headings, and clear semantic risk indicators.
 
-- **Public Landing Experience**: Expressive, welcoming, and explanatory — combining custom vector scenes, pointer-responsive emblem depth, and varied editorial section layouts.
-- **Authenticated Workspace**: Organized, calm, high-contrast, and trustworthy — built for inspecting URLs, messages, QR codes, files, passwords, and secrets without visual clutter.
+- **Single Fixed Light Theme**: Dark mode and theme toggles are omitted in this phase so every surface, report, form, dropdown, and chat panel maintains consistent high-contrast legibility.
+- **No Unnecessary Decoration**: Avoid neon glows, dark panels, heavy gradients, floating glass overlays, or redundant visual clutter.
 
 ---
 
 ## 2. Colour System & Tokens
 
-### Light Theme (Primary Default)
-
-| Token | CSS Variable | Hex | Usage |
-| :--- | :--- | :--- | :--- |
-| Primary Background | `--cs-bg` | `#F7F5EF` | Warm ivory canvas background |
-| Card Surface | `--cs-surface` | `#FFFFFF` | Primary cards, panels, modals, chat panel |
-| Secondary Surface | `--cs-surface-alt` | `#EFECE3` | Subtle inset containers & input wells |
-| Accent Surface | `--cs-lavender` | `#E8E5F7` | Pale lavender secondary highlights & badges |
-| Border | `--cs-border` | `#E2DDD0` | Tactile crisp borders |
-| Primary Text | `--cs-ink` | `#202735` | Deep ink headings and primary copy |
-| Secondary Text | `--cs-ink-muted` | `#525C6E` | Supporting descriptions & metadata |
-| Brand Blue | `--cs-cobalt` | `#356AE6` | Primary buttons, active links, shield crest |
-| Positive Security Accent | `--cs-teal` | `#55B8A5` | Verified local checks, clean states, secondary highlights |
-| Attention Accent | `--cs-coral` | `#F18B72` | High-risk warnings, urgent cues, expressive accents |
-
-### Coherent Dark Theme
-
-| Token | CSS Variable | Hex | Usage |
-| :--- | :--- | :--- | :--- |
-| Primary Background | `--cs-bg` | `#161A23` | Warm charcoal-slate canvas (non-neon) |
-| Card Surface | `--cs-surface` | `#1E2431` | Elevated surface panels |
-| Secondary Surface | `--cs-surface-alt` | `#252C3B` | Inset regions & code blocks |
-| Accent Surface | `--cs-lavender` | `#2A2C42` | Muted lavender-slate highlights |
-| Border | `--cs-border` | `#30384A` | Subtle structural borders |
-| Primary Text | `--cs-ink` | `#F4F1EA` | Warm off-white text |
-| Secondary Text | `--cs-ink-muted` | `#A7B0C2` | Secondary metadata |
-| Brand Blue | `--cs-cobalt` | `#5A87F2` | Primary interactive blue |
-| Positive Security Accent | `--cs-teal` | `#5EC5B2` | Clean & verified status |
-| Attention Accent | `--cs-coral` | `#F3967E` | Elevated threat attention |
-
-### Semantic Risk Mapping
-
-- **No obvious risk detected / Low risk**: Soft Teal (`#55B8A5` / `#1D6E60` text on `#EDF8F5`)
-- **Suspicious**: Warm Amber (`#D97706` / `#92400E` text on `#FEF7E6`)
-- **High risk / Confirmed malicious**: Warm Coral / Crimson (`#F18B72` / `#9F2D1C` text on `#FDF0EC`)
-- **Inconclusive / Analysis failed**: Neutral Slate (`#525C6E` on `#EFECE3`)
+| Purpose | Tailwind Token | CSS Variable | Hex | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| Main Background | `cs-bg` | `--cs-bg` | `#F8FAF8` | Primary page canvas |
+| Primary Surface | `cs-surface` | `--cs-surface` | `#FFFFFF` | Cards, forms, modals, dropdowns, ShieldAI panel |
+| Secondary Surface | `cs-surfaceAlt` | `--cs-surface-alt` | `#F0F5F0` | Inset containers, wells, subtle dividers |
+| Brand Green | `cs-green` / `primary` | `--cs-green` | `#477B60` | Primary CTAs, active indicators, focus rings |
+| Brand Green Hover | `cs-greenHover` | `--cs-green-hover` | `#3A664F` | Hover state for primary buttons |
+| Soft Green | `cs-softGreen` | `--cs-soft-green` | `#DDECE1` | Active badges, soft borders, borders on tinted sections |
+| Light Green Tint | `cs-lightGreen` | `--cs-light-green` | `#EFF6F0` | Hero highlights, assistant chat bubbles, info banners |
+| Border | `cs-border` | `--cs-border` | `#E3E9E3` | Structural lines and card borders |
+| Primary Text | `cs-ink` | `--cs-ink` | `#202A24` | Headings and body text |
+| Secondary Text | `cs-inkMuted` | `--cs-ink-muted` | `#68736C` | Supporting copy, timestamps, labels |
+| Success | `cs-success` | `--cs-success` | `#31845B` | Low / no obvious risk detected |
+| Warning | `cs-warning` | `--cs-warning` | `#C58A35` | Suspicious findings & verification prompts |
+| Danger | `cs-danger` | `--cs-danger` | `#D65C5C` | High-risk / confirmed malicious alerts |
+| Information | `cs-info` | `--cs-info` | `#477B9E` | Informational guidance & neutral indicators |
 
 ---
 
 ## 3. Typography
 
-- **Display & Headings**: `Plus Jakarta Sans` (`font-display`) — geometric warmth with clean letterforms (`-0.02em` tracking on display headlines).
-- **Body & UI**: `Plus Jakarta Sans` / `Inter` (`font-sans`) — clear legibility across dense findings and forms.
-- **Technical Evidence**: `JetBrains Mono` (`font-mono`) — URLs, SHA-256 digests, masked secrets, and line/column locations.
+- **Primary Headings (`Manrope`, `font-display`)**: Page titles (`30–36px`), section headings (`21–24px`), card headings (`16–18px`), hero titles.
+- **Interface & Body (`Inter`, `font-sans`)**: Paragraphs (`14–16px`), supporting metadata (`12–14px`), form inputs, navigation, buttons (`14px`), tables, reports, dashboard stats, and chat messages.
+- **Technical Evidence (`JetBrains Mono`, `font-mono`)**: Reserved strictly for URLs under inspection, SHA-256 hashes, code snippets, masked secrets, and line/column locations.
 
 ---
 
-## 4. Brand Emblem
+## 4. Logo Placeholder (`CyberShieldLogo`)
 
-The CyberShield emblem (`CyberShieldLogo`) features:
-- A balanced bevelled shield silhouette in **Cobalt (`#356AE6`)** with **Pale Lavender (`#E8E5F7`)** and **Soft Teal (`#55B8A5`)** faceted depth.
-- A distinctive central **faceted keyhole-beacon** mark representing inspection and protection.
-- Automatic adaptation for light/dark surfaces and a simplified vector favicon (`public/favicon.svg`).
+All visible brand surfaces (landing navigation, hero, sidebar, header, auth pages, loading screen, footer, and ShieldAI) render a single shared `CyberShieldLogo` component containing an explicitly marked neutral emblem placeholder slot alongside the readable `CyberShield` wordmark. The final custom emblem can later be dropped into `src/components/common/CyberShieldLogo.tsx` without touching individual pages.
 
 ---
 
-## 5. Motion Principles
+## 5. Interactive & Chat Design Standards
 
-- Powered by **Framer Motion** with `<MotionConfig reducedMotion="user">`.
-- Purposeful transitions only:
-  - 2-second dimensional brand introduction with pointer parallax and zoom-out reveal (once per browser session).
-  - Coordinated scroll-reveal sections on the public landing page.
-  - Smooth collapsible sidebar width transition (`256px` ↔ `76px`).
-  - Floating ShieldAI chat drawer slide/scale reveal and workflow step progression.
-- Full support for `prefers-reduced-motion` and user reduced-motion toggle.
+- **Opaque Surfaces**: Modals, custom dropdowns (`SelectMenu`), user menu popovers, and the ShieldAI floating chat panel use opaque white (`#FFFFFF`) backgrounds, crisp `#E3E9E3` borders, and subtle shadows so background content never interferes with readability.
+- **Accessible Controls**: Custom dropdowns support keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`), outside-click dismissal, and `z-50` layering. ShieldAI supports `Enter` to send and `Shift + Enter` for line breaks.
