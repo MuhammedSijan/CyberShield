@@ -58,6 +58,9 @@ export const Auth: React.FC = () => {
     isAuthenticated,
     loading,
     authActionLoading,
+    authError,
+    clearAuthError,
+    firebaseStatus,
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -65,7 +68,13 @@ export const Auth: React.FC = () => {
   const fromPath = useMemo(() => {
     const state = location.state as { from?: { pathname?: string; search?: string } } | null;
     const candidate = state?.from?.pathname;
-    if (!candidate || candidate === '/' || candidate === '/auth') {
+    if (
+      !candidate ||
+      !candidate.startsWith('/') ||
+      candidate.startsWith('//') ||
+      candidate === '/' ||
+      candidate === '/auth'
+    ) {
       return '/hub';
     }
     return `${candidate}${state?.from?.search || ''}`;
@@ -78,33 +87,36 @@ export const Auth: React.FC = () => {
   }, [searchParams]);
 
   useEffect(() => {
-    if (!loading && isAuthenticated) {
+    if (!loading && !authActionLoading && isAuthenticated) {
       navigate(fromPath, { replace: true });
     }
-  }, [isAuthenticated, loading, navigate, fromPath]);
+  }, [isAuthenticated, loading, authActionLoading, navigate, fromPath]);
+
+  useEffect(() => {
+    if (authError) {
+      setErrors((prev) => ({ ...prev, general: authError }));
+    }
+  }, [authError]);
 
   const passwordStrength = useMemo(() => {
     if (!password || mode !== 'signup') return null;
     const audit = analyzePasswordHealth(password);
-    const strengthScore = Math.max(0, 100 - audit.riskScore);
-    let label = 'Weak';
-    let barColor = 'bg-[#D97878]';
-    let textColor = 'text-[#D97878]';
-    if (strengthScore >= 75) {
-      label = 'Strong';
-      barColor = 'bg-[#78B69A]';
-      textColor = 'text-[#78B69A]';
-    } else if (strengthScore >= 50) {
-      label = 'Moderate';
-      barColor = 'bg-[#D9B16F]';
-      textColor = 'text-[#D9B16F]';
-    }
-    return { strengthScore, label, barColor, textColor };
+    const metrics = audit.passwordMetrics;
+    const strengthScore = metrics?.strengthScore ?? Math.max(0, 100 - audit.riskScore);
+    const label = metrics?.strengthLabel ?? 'Weak';
+    const score0to4 = metrics?.zxcvbnScore ?? 1;
+    const entropyBits = metrics?.entropyBits ?? 0;
+    const barColor =
+      score0to4 <= 1 ? 'bg-[#D97878]' : score0to4 === 2 ? 'bg-[#D9B16F]' : 'bg-[#78B69A]';
+    const textColor =
+      score0to4 <= 1 ? 'text-[#D97878]' : score0to4 === 2 ? 'text-[#D9B16F]' : 'text-[#78B69A]';
+    return { strengthScore, label, barColor, textColor, entropyBits };
   }, [password, mode]);
 
   const switchMode = (nextMode: 'login' | 'signup') => {
     setMode(nextMode);
     setErrors({});
+    clearAuthError?.();
     setResetSentTo(null);
     setSearchParams(nextMode === 'signup' ? { mode: 'signup' } : {});
   };
@@ -147,6 +159,7 @@ export const Auth: React.FC = () => {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    clearAuthError?.();
     if (!validateLogin()) return;
 
     try {
@@ -161,6 +174,7 @@ export const Auth: React.FC = () => {
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    clearAuthError?.();
     if (!validateSignup()) return;
 
     try {
@@ -180,8 +194,13 @@ export const Auth: React.FC = () => {
 
   const handleGoogleAuth = async () => {
     setErrors({});
+    clearAuthError?.();
     try {
-      await googleLogin();
+      const outcome = await googleLogin();
+      if (outcome === 'redirecting') {
+        showToast('Redirecting to Google', 'Complete Google sign-in in the opened flow.', 'info');
+        return;
+      }
       showToast('Signed In with Google', 'Your account is authenticated.', 'success');
       navigate(fromPath, { replace: true });
     } catch (err: unknown) {
@@ -313,13 +332,31 @@ export const Auth: React.FC = () => {
               </button>
             </div>
 
-            {errors.general && (
+            {firebaseStatus && (!firebaseStatus.configured || firebaseStatus.error) && (
               <div
                 role="alert"
+                aria-live="assertive"
+                className="p-3.5 rounded bg-[#D9B16F]/10 border border-[#D9B16F]/40 flex items-start gap-2.5 text-xs text-[#F2F2F3]"
+              >
+                <AlertCircle className="h-4 w-4 text-[#D9B16F] shrink-0 mt-0.5" />
+                <span>{firebaseStatus.error}</span>
+              </div>
+            )}
+
+            {firebaseStatus?.mode === 'emulator' && !firebaseStatus.error && (
+              <div className="px-3 py-2 rounded bg-[#17191D] border border-[#343840] font-mono text-[11px] text-[#A8A0C8]">
+                LOCAL_EMULATOR_MODE // AUTH (9099) • FIRESTORE (8080)
+              </div>
+            )}
+
+            {(errors.general || authError) && (
+              <div
+                role="alert"
+                aria-live="assertive"
                 className="p-3.5 rounded bg-[#D97878]/10 border border-[#D97878]/40 flex items-start gap-2.5 text-xs sm:text-sm text-[#F2F2F3]"
               >
                 <AlertCircle className="h-4 w-4 text-[#D97878] shrink-0 mt-0.5" />
-                <span>{errors.general}</span>
+                <span>{errors.general || authError}</span>
               </div>
             )}
 
@@ -502,9 +539,9 @@ export const Auth: React.FC = () => {
                   {passwordStrength && (
                     <div className="space-y-1 pt-0.5">
                       <div className="flex justify-between font-mono text-[11px]">
-                        <span className="text-[#747982]">STRENGTH_METER</span>
+                        <span className="text-[#747982]">LOCAL_STRENGTH_ESTIMATE</span>
                         <span className={`font-semibold ${passwordStrength.textColor}`}>
-                          {passwordStrength.label}
+                          {passwordStrength.label} (~{passwordStrength.entropyBits} bits)
                         </span>
                       </div>
                       <div className="h-1.5 w-full bg-[#101114] border border-[#343840] rounded-sm overflow-hidden">

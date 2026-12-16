@@ -15,7 +15,7 @@ export const Settings: React.FC = () => {
   const navigate = useNavigate();
 
   const prefs = user?.preferences || {
-    theme: 'light' as const,
+    theme: 'dark' as const,
     reducedMotion: localStorage.getItem('cfg_motion') === 'true',
     rememberLogin: localStorage.getItem('cfg_remember_login') !== 'false',
     saveHistory: localStorage.getItem('cfg_save_history') !== 'false',

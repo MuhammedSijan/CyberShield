@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { auth, db } from '../firebase/firebase';
+import { auth, db, firebaseStatus, type FirebaseRuntimeStatus } from '../firebase/firebase';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -56,6 +56,8 @@ export interface SignupDetails {
   password: string;
 }
 
+export type AuthActionOutcome = 'authenticated' | 'redirecting';
+
 interface AuthContextType {
   user: User | null;
   firebaseUser: FirebaseUser | null;
@@ -64,10 +66,13 @@ interface AuthContextType {
   isAuthenticated: boolean;
   loading: boolean;
   authActionLoading: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   profileSyncWarning: string | null;
+  firebaseStatus: FirebaseRuntimeStatus;
   login: (email: string, password: string, rememberMe: boolean) => Promise<void>;
   signup: (details: SignupDetails) => Promise<void>;
-  googleLogin: () => Promise<void>;
+  googleLogin: () => Promise<AuthActionOutcome>;
   continueAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
@@ -76,20 +81,23 @@ interface AuthContextType {
 }
 
 const DEFAULT_PREFERENCES: UserPreferences = {
-  theme: 'light',
+  theme: 'dark',
   reducedMotion: false,
   rememberLogin: true,
   saveHistory: true,
 };
 
+const GOOGLE_REDIRECT_PENDING_KEY = 'cs_google_redirect_pending';
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function applyThemeToDocument(_theme?: UserPreferences['theme']) {
+function syncDarkThemeBaseline() {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  root.classList.add('light');
-  root.classList.remove('dark');
-  localStorage.setItem('theme', 'light');
+  root.classList.remove('light');
+  root.classList.add('dark');
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('theme');
+  }
 }
 
 function buildFallbackUser(fbUser: FirebaseUser): User {
@@ -99,31 +107,37 @@ function buildFallbackUser(fbUser: FirebaseUser): User {
   const lastName = fbUser.isAnonymous ? 'Analyst' : nameParts.slice(1).join(' ');
   const displayName = `${firstName}${lastName ? ` ${lastName}` : ''}`.trim();
 
-  const savedTheme: UserPreferences['theme'] = 'light';
-
   return {
     uid: fbUser.uid,
     firstName,
     lastName,
     displayName,
     email: fbUser.email || '',
-    photoURL: fbUser.photoURL || '',
+    photoURL: (fbUser.photoURL || '').slice(0, 500),
     provider: fbUser.providerData[0]?.providerId || (fbUser.isAnonymous ? 'anonymous' : 'password'),
     createdAt: fbUser.metadata.creationTime || new Date().toISOString(),
     lastLogin: fbUser.metadata.lastSignInTime || new Date().toISOString(),
     preferences: {
       ...DEFAULT_PREFERENCES,
-      theme: savedTheme,
+      theme: 'dark',
     },
   };
 }
 
-function getFriendlyAuthError(error: unknown): string {
+export function getFriendlyAuthError(error: unknown): string {
   const err = error as { code?: string; message?: string } | null;
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
   if (err?.code) {
     switch (err.code) {
+      case 'auth/invalid-api-key':
+      case 'auth/configuration-not-found':
+        return 'Firebase client authentication is not properly configured. Check VITE_FIREBASE_* environment settings.';
+      case 'auth/app-check-token-error':
+      case 'appCheck/fetch-status-error':
+      case 'appCheck/throttled':
+        return 'Firebase App Check verification failed for this origin. Verify VITE_RECAPTCHA_SITE_KEY or App Check configuration.';
       case 'auth/weak-password':
-        return 'Password is too weak. Use at least 8 characters with letters, numbers, and symbols.';
+        return 'Password is too weak. Use at least 8 characters with a stronger passphrase or random combination.';
       case 'auth/email-already-in-use':
         return 'An account with this email already exists. Please sign in instead.';
       case 'auth/invalid-email':
@@ -133,25 +147,27 @@ function getFriendlyAuthError(error: unknown): string {
       case 'auth/invalid-credential':
         return 'Invalid email or password. Please verify your credentials and try again.';
       case 'auth/popup-blocked':
-        return 'Sign-in popup was blocked. Redirecting to Google sign-in...';
+        return 'Sign-in popup was blocked by your browser. Allow popups or wait for redirect completion.';
       case 'auth/popup-closed-by-user':
       case 'auth/cancelled-popup-request':
-        return 'Google sign-in was cancelled before completion.';
+        return 'Google sign-in popup was closed or cancelled before completing authentication.';
       case 'auth/account-exists-with-different-credential':
-        return 'An account already exists with this email using a different sign-in method.';
+        return 'An account already exists with this email using a different sign-in provider. Sign in with your original method first.';
       case 'auth/unauthorized-domain':
-        return 'This domain is not authorized for Google authentication in Firebase Console.';
+        return `This domain (${host}) is not listed under Firebase Authentication Authorized Domains.`;
       case 'auth/operation-not-allowed':
-        return 'This authentication method is not enabled in Firebase Console.';
+        return 'This sign-in provider is not enabled in Firebase Console (Authentication -> Sign-in method).';
       case 'auth/network-request-failed':
-        return 'Network error while contacting authentication service. Check your connection.';
+        return 'Network error while reaching Firebase Authentication. Check connectivity or local emulator status.';
+      case 'auth/internal-error':
+        return 'Firebase Authentication encountered an internal error. Verify OAuth configuration, Authorized Domains, and connectivity.';
       case 'auth/user-disabled':
         return 'This account has been disabled.';
       case 'auth/too-many-requests':
-        return 'Too many attempts. Please wait a moment before trying again.';
+        return 'Too many authentication attempts. Please wait a moment before trying again.';
       case 'permission-denied':
       case 'firestore/permission-denied':
-        return 'Database permissions prevented profile sync, but your session remains active.';
+        return 'Firestore security rules prevented profile sync, though your authentication session remains active.';
       default:
         return err.message || 'An unexpected authentication error occurred.';
     }
@@ -166,10 +182,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [sessionStartTime, setSessionStartTime] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [authActionLoading, setAuthActionLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [profileSyncWarning, setProfileSyncWarning] = useState<string | null>(null);
 
-  // Prevents duplicate document initialization races between signup/googleLogin and onAuthStateChanged
-  const initializingUidsRef = useRef<Set<string>>(new Set());
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+
+  // Prevents duplicate document initialization races and preserves signup explicit names
+  const inFlightInitRef = useRef<Map<string, Promise<void>>>(new Map());
+  const actionInFlightRef = useRef<boolean>(false);
+  const pendingSignupOverridesRef = useRef<{
+    email: string;
+    firstName: string;
+    lastName: string;
+    provider: string;
+    rememberLogin: boolean;
+  } | null>(null);
 
   const ensureUserDocuments = useCallback(
     async (
@@ -177,95 +204,148 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       overrides?: { firstName?: string; lastName?: string; provider?: string; rememberLogin?: boolean }
     ) => {
       const uid = fbUser.uid;
-      if (initializingUidsRef.current.has(uid)) return;
-      initializingUidsRef.current.add(uid);
+      const pending =
+        pendingSignupOverridesRef.current &&
+        fbUser.email &&
+        pendingSignupOverridesRef.current.email === fbUser.email.toLowerCase()
+          ? pendingSignupOverridesRef.current
+          : null;
 
-      try {
-        const profileRef = doc(db, 'users', uid, 'profile', 'details');
-        const settingsRef = doc(db, 'users', uid, 'settings', 'preferences');
-        const statsRef = doc(db, 'users', uid, 'stats', 'securityScore');
+      const resolvedOverrides = overrides?.firstName
+        ? overrides
+        : pending
+          ? {
+              firstName: pending.firstName,
+              lastName: pending.lastName,
+              provider: pending.provider,
+              rememberLogin: pending.rememberLogin,
+            }
+          : overrides;
 
-        const nowISO = new Date().toISOString();
-        const fallback = buildFallbackUser(fbUser);
-
-        const [profileSnap, settingsSnap, statsSnap] = await Promise.all([
-          getDoc(profileRef),
-          getDoc(settingsRef),
-          getDoc(statsRef),
-        ]);
-
-        const writes: Promise<void>[] = [];
-
-        if (!profileSnap.exists()) {
-          const firstName = overrides?.firstName?.trim() || fallback.firstName;
-          const lastName = overrides?.lastName?.trim() ?? fallback.lastName;
-          writes.push(
-            setDoc(profileRef, {
-              firstName,
-              lastName,
-              email: fbUser.email || '',
-              photoURL: fbUser.photoURL || '',
-              provider: overrides?.provider || fallback.provider,
-              createdAt: nowISO,
-              lastLogin: nowISO,
-            })
-          );
-        } else {
-          writes.push(
-            updateDoc(profileRef, {
-              lastLogin: nowISO,
-              ...(fbUser.photoURL ? { photoURL: fbUser.photoURL } : {}),
-            }).catch(() => undefined)
-          );
+      const existingPromise = inFlightInitRef.current.get(uid);
+      if (existingPromise) {
+        await existingPromise;
+        // If explicit overrides arrive after a fallback init just completed, ensure profile name matches
+        if (resolvedOverrides?.firstName && !fbUser.isAnonymous) {
+          const profileRef = doc(db, 'users', uid, 'profile', 'details');
+          await updateDoc(profileRef, {
+            firstName: resolvedOverrides.firstName.trim().slice(0, 80) || 'Analyst',
+            lastName: (resolvedOverrides.lastName ?? '').trim().slice(0, 80),
+          }).catch(() => undefined);
         }
-
-        if (!settingsSnap.exists()) {
-          writes.push(
-            setDoc(settingsRef, {
-              ...DEFAULT_PREFERENCES,
-              rememberLogin: overrides?.rememberLogin ?? true,
-            })
-          );
-        }
-
-        if (!statsSnap.exists()) {
-          writes.push(
-            setDoc(statsRef, {
-              totalScans: 0,
-              highRiskCount: 0,
-              suspiciousCount: 0,
-              cleanCount: 0,
-              lastScanTime: null,
-            })
-          );
-        }
-
-        await Promise.all(writes);
-        setProfileSyncWarning(null);
-      } catch (err) {
-        console.warn('Non-blocking profile initialization error:', err);
-        setProfileSyncWarning(getFriendlyAuthError(err));
-      } finally {
-        initializingUidsRef.current.delete(uid);
+        return;
       }
+
+      const initPromise = (async () => {
+        try {
+          const profileRef = doc(db, 'users', uid, 'profile', 'details');
+          const settingsRef = doc(db, 'users', uid, 'settings', 'preferences');
+          const statsRef = doc(db, 'users', uid, 'stats', 'securityScore');
+
+          const nowISO = new Date().toISOString();
+          const fallback = buildFallbackUser(fbUser);
+
+          const [profileSnap, settingsSnap, statsSnap] = await Promise.all([
+            getDoc(profileRef),
+            getDoc(settingsRef),
+            getDoc(statsRef),
+          ]);
+
+          const writes: Promise<void>[] = [];
+          const safePhoto = (fbUser.photoURL || '').slice(0, 500);
+
+          if (!profileSnap.exists()) {
+            const firstName = (resolvedOverrides?.firstName?.trim() || fallback.firstName).slice(0, 80) || 'Analyst';
+            const lastName = (resolvedOverrides?.lastName?.trim() ?? fallback.lastName).slice(0, 80);
+            writes.push(
+              setDoc(profileRef, {
+                firstName,
+                lastName,
+                email: (fbUser.email || '').slice(0, 160),
+                photoURL: safePhoto,
+                provider: (resolvedOverrides?.provider || fallback.provider).slice(0, 40),
+                createdAt: nowISO,
+                lastLogin: nowISO,
+              })
+            );
+          } else {
+            const existing = profileSnap.data();
+            writes.push(
+              updateDoc(profileRef, {
+                lastLogin: nowISO,
+                ...(resolvedOverrides?.firstName
+                  ? {
+                      firstName: resolvedOverrides.firstName.trim().slice(0, 80) || existing.firstName,
+                      lastName: (resolvedOverrides.lastName ?? '').trim().slice(0, 80),
+                    }
+                  : {}),
+                ...(safePhoto ? { photoURL: safePhoto } : {}),
+              }).catch(() => undefined)
+            );
+          }
+
+          if (!settingsSnap.exists()) {
+            writes.push(
+              setDoc(settingsRef, {
+                ...DEFAULT_PREFERENCES,
+                rememberLogin: resolvedOverrides?.rememberLogin ?? true,
+              })
+            );
+          }
+
+          if (!statsSnap.exists()) {
+            writes.push(
+              setDoc(statsRef, {
+                totalScans: 0,
+                highRiskCount: 0,
+                suspiciousCount: 0,
+                cleanCount: 0,
+                lastScanTime: null,
+              })
+            );
+          }
+
+          await Promise.all(writes);
+          setProfileSyncWarning(null);
+        } catch (err) {
+          console.warn('Non-blocking profile initialization error:', err);
+          setProfileSyncWarning(getFriendlyAuthError(err));
+        } finally {
+          inFlightInitRef.current.delete(uid);
+        }
+      })();
+
+      inFlightInitRef.current.set(uid, initPromise);
+      await initPromise;
     },
     []
   );
 
   useEffect(() => {
+    syncDarkThemeBaseline();
     let isMounted = true;
     let unsubscribeProfile: () => void = () => {};
     let unsubscribeSettings: () => void = () => {};
 
-    // Resolve any pending Google signInWithRedirect result
+    // Resolve any pending Google signInWithRedirect result without silently dropping errors
     getRedirectResult(auth)
       .then((redirectResult) => {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+        }
         if (redirectResult?.user && isMounted) {
+          setAuthError(null);
           void ensureUserDocuments(redirectResult.user, { provider: 'google.com' });
         }
       })
       .catch((err) => {
-        console.warn('Google redirect resolution note:', err);
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+        }
+        console.warn('Google redirect authentication failed:', err);
+        if (isMounted) {
+          setAuthError(getFriendlyAuthError(err));
+        }
       });
 
     const unsubscribeAuth = onAuthStateChanged(
@@ -338,12 +418,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!isMounted || !snap.exists()) return;
             const data = snap.data() as Partial<UserPreferences>;
             const mergedPrefs: UserPreferences = {
-              theme: 'light',
+              theme: 'dark',
               reducedMotion: Boolean(data.reducedMotion),
               rememberLogin: data.rememberLogin ?? true,
               saveHistory: data.saveHistory ?? true,
             };
-            applyThemeToDocument('light');
+            syncDarkThemeBaseline();
             localStorage.setItem('cfg_motion', mergedPrefs.reducedMotion.toString());
             localStorage.setItem('cfg_save_history', mergedPrefs.saveHistory.toString());
             localStorage.setItem('cfg_remember_login', mergedPrefs.rememberLogin.toString());
@@ -372,31 +452,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [ensureUserDocuments]);
 
+  const assertFirebaseReady = () => {
+    if (firebaseStatus && (!firebaseStatus.configured || firebaseStatus.error)) {
+      throw new Error(
+        firebaseStatus.error ||
+          'Firebase Authentication is not configured. Check VITE_FIREBASE_* environment settings.'
+      );
+    }
+  };
+
   const login = async (email: string, password: string, rememberMe: boolean) => {
+    assertFirebaseReady();
     if (!email.trim() || !password) {
       throw new Error('Email and password are required.');
     }
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    setAuthError(null);
     setAuthActionLoading(true);
     try {
       await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       setSessionStartTime(Date.now());
-      void ensureUserDocuments(cred.user, { rememberLogin: rememberMe });
+      await ensureUserDocuments(cred.user, { rememberLogin: rememberMe });
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
+      actionInFlightRef.current = false;
       setAuthActionLoading(false);
     }
   };
 
   const signup = async (details: SignupDetails) => {
+    assertFirebaseReady();
     const firstName = details.firstName.trim();
     const lastName = details.lastName.trim();
     const email = details.email.trim();
     if (!firstName || !lastName || !email || !details.password) {
       throw new Error('All required registration fields must be completed.');
     }
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    setAuthError(null);
     setAuthActionLoading(true);
+    pendingSignupOverridesRef.current = {
+      email: email.toLowerCase(),
+      firstName,
+      lastName,
+      provider: 'password',
+      rememberLogin: true,
+    };
+
     try {
       await setPersistence(auth, browserLocalPersistence);
       const cred = await createUserWithEmailAndPassword(auth, email, details.password);
@@ -414,11 +520,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
+      pendingSignupOverridesRef.current = null;
+      actionInFlightRef.current = false;
       setAuthActionLoading(false);
     }
   };
 
-  const googleLogin = async () => {
+  const googleLogin = async (): Promise<AuthActionOutcome> => {
+    assertFirebaseReady();
+    if (actionInFlightRef.current) return 'authenticated';
+    actionInFlightRef.current = true;
+    setAuthError(null);
     setAuthActionLoading(true);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
@@ -428,19 +540,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const result = await signInWithPopup(auth, provider);
       setSessionStartTime(Date.now());
       await ensureUserDocuments(result.user, { provider: 'google.com' });
+      return 'authenticated';
     } catch (err) {
       const code = (err as { code?: string })?.code;
       if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-browser') {
+        const alreadyAttempted =
+          typeof sessionStorage !== 'undefined' &&
+          sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === '1';
+        if (alreadyAttempted) {
+          sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+          throw new Error(
+            'Google redirect sign-in did not complete cleanly. Please allow popups for this site and verify Authorized Domains in Firebase Console.'
+          );
+        }
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(GOOGLE_REDIRECT_PENDING_KEY, '1');
+        }
         await signInWithRedirect(auth, provider);
-        return;
+        return 'redirecting';
       }
       throw new Error(getFriendlyAuthError(err));
     } finally {
+      actionInFlightRef.current = false;
       setAuthActionLoading(false);
     }
   };
 
   const continueAsGuest = async () => {
+    assertFirebaseReady();
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    setAuthError(null);
     setAuthActionLoading(true);
     try {
       await setPersistence(auth, browserSessionPersistence);
@@ -455,6 +585,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
+      actionInFlightRef.current = false;
       setAuthActionLoading(false);
     }
   };
@@ -538,9 +669,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updatePreferences = async (updates: Partial<UserPreferences>) => {
-    if (updates.theme) {
-      applyThemeToDocument(updates.theme);
-    }
+    syncDarkThemeBaseline();
     if (updates.reducedMotion !== undefined) {
       localStorage.setItem('cfg_motion', updates.reducedMotion.toString());
     }
@@ -575,7 +704,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated,
         loading,
         authActionLoading,
+        authError,
+        clearAuthError,
         profileSyncWarning,
+        firebaseStatus,
         login,
         signup,
         googleLogin,
