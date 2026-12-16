@@ -7,6 +7,7 @@ import type {
 import { mergeExternalVerification } from '../securityEngine/riskEngine';
 import { generateLocalSecurityAdvisory } from '../securityEngine/advisoryEngine';
 import { sanitizeUrlForExternalLookup } from '../securityEngine/urlAnalyzer';
+import { inspectAndSanitizeUrlForExternal, redactSensitiveMessageContent } from './privacySanitizer';
 import { findLocalSecurityGuidance } from './knowledgeBase';
 import type { ScanRecord } from '../../firebase/scanService';
 import type {
@@ -84,12 +85,20 @@ export async function callWithBoundedRetry<TReq, TRes>(
 }
 
 const urlProxy = httpsCallable<
-  { url: string; localSummary: { riskLevel: string; riskScore: number; findingTitles: string[] } },
+  {
+    url: string;
+    submitIfNotFound?: boolean;
+    localSummary: { riskLevel: string; riskScore: number; findingTitles: string[] };
+  },
   ProxyWithVtResponse
 >(functions, 'analyzeUrlProxy', CALLABLE_OPTIONS);
 
 const qrProxy = httpsCallable<
-  { content: string; localSummary: { riskLevel: string; findingTitles: string[] } },
+  {
+    content: string;
+    submitIfNotFound?: boolean;
+    localSummary: { riskLevel: string; findingTitles: string[] };
+  },
   ProxyWithVtResponse
 >(functions, 'analyzeQrProxy', CALLABLE_OPTIONS);
 
@@ -209,20 +218,34 @@ export const aiService = {
    */
   enrichUrlAudit: async (
     url: string,
-    localAudit: SecurityAuditResult
+    localAudit: SecurityAuditResult,
+    options: { submitIfNotFound?: boolean; domainOnly?: boolean } = {}
   ): Promise<{ audit: SecurityAuditResult; aiExplanation: AiExplanationResult }> => {
     try {
-      const safeExternalUrl = sanitizeUrlForExternalLookup(url);
-      const response = await callWithBoundedRetry(urlProxy, {
-        url: safeExternalUrl,
-        localSummary: {
-          riskLevel: localAudit.riskLevel,
-          riskScore: localAudit.riskScore,
-          findingTitles: localAudit.findings.map((f) => f.title),
+      const inspected = inspectAndSanitizeUrlForExternal(url);
+      const targetPayloadUrl =
+        options.domainOnly && inspected.domainOnlyUrl
+          ? inspected.domainOnlyUrl
+          : inspected.sanitizedUrl;
+
+      const response = await callWithBoundedRetry(
+        urlProxy,
+        {
+          url: targetPayloadUrl,
+          submitIfNotFound: Boolean(options.submitIfNotFound),
+          localSummary: {
+            riskLevel: localAudit.riskLevel,
+            riskScore: localAudit.riskScore,
+            findingTitles: localAudit.findings.map((f) => f.title),
+          },
         },
-      }, 1);
+        1
+      );
       if (response?.data?.vtResult) {
         const merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
+        if (options.domainOnly && inspected.domainOnlyUrl) {
+          merged.externalVerificationStatus = `Host/domain lookup only (${inspected.domainOnlyUrl}; full path/query withheld): ${response.data.vtResult.summary}`;
+        }
         if (response.data.domainIntel) {
           merged.rawDetails = {
             ...(merged.rawDetails || {}),
@@ -262,7 +285,8 @@ export const aiService = {
    */
   enrichQrAudit: async (
     content: string,
-    localAudit: SecurityAuditResult
+    localAudit: SecurityAuditResult,
+    options: { submitIfNotFound?: boolean } = {}
   ): Promise<{ audit: SecurityAuditResult; aiExplanation: AiExplanationResult }> => {
     const isUrl = localAudit.rawDetails?.payloadType === 'url';
     if (!isUrl) {
@@ -272,10 +296,12 @@ export const aiService = {
       };
     }
 
-    const targetUrl = String(localAudit.rawDetails?.normalizedUrl || content);
+    const rawUrl = String(localAudit.rawDetails?.normalizedUrl || content);
+    const targetUrl = sanitizeUrlForExternalLookup(rawUrl);
     try {
       const response = await callWithBoundedRetry(qrProxy, {
         content: targetUrl,
+        submitIfNotFound: Boolean(options.submitIfNotFound),
         localSummary: {
           riskLevel: localAudit.riskLevel,
           findingTitles: localAudit.findings.map((f) => f.title),
@@ -313,9 +339,28 @@ export const aiService = {
     metadata: { name: string; extension: string; mimeType: string; size: number; hash: string },
     localAudit: SecurityAuditResult
   ): Promise<{ audit: SecurityAuditResult; aiExplanation: AiExplanationResult }> => {
+    if (!/^[a-fA-F0-9]{64}$/.test(metadata.hash)) {
+      const skippedAudit = mergeExternalVerification(localAudit, {
+        provider: 'VirusTotal',
+        status: 'unavailable',
+        summary: 'External SHA-256 hash lookup skipped (valid SHA-256 checksum unavailable).',
+      });
+      return {
+        audit: skippedAudit,
+        aiExplanation: buildFallbackExplanation(
+          skippedAudit,
+          'Valid SHA-256 digest unavailable; only local static checks apply.'
+        ),
+      };
+    }
+
     try {
+      const anonymizedName = metadata.extension
+        ? `artifact.${metadata.extension.replace(/[^a-zA-Z0-9_-]/g, '')}`
+        : 'artifact.bin';
       const response = await callWithBoundedRetry(fileProxy, {
         ...metadata,
+        name: anonymizedName,
         localSummary: {
           riskLevel: localAudit.riskLevel,
           findingTitles: localAudit.findings.map((f) => f.title),
@@ -354,8 +399,9 @@ export const aiService = {
     localAudit: SecurityAuditResult
   ): Promise<AiExplanationResult> => {
     try {
+      const { redactedText } = redactSensitiveMessageContent(text);
       const response = await callWithBoundedRetry(phishingProxy, {
-        text: text.slice(0, 8000),
+        text: redactedText.slice(0, 8000),
         localSummary: {
           riskLevel: localAudit.riskLevel,
           riskScore: localAudit.riskScore,

@@ -1,11 +1,13 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
 import { checkUrlSecurityVT } from "./utils/vt";
+import { lookupDomainIntelligence, sanitizeUrlForExternal } from "./utils/urlIntel";
 import { callGeminiAI, parseGeminiJson, type AiExplanationPayload } from "./utils/gemini";
 import { enforceRateLimit } from "./utils/rateLimit";
 
 interface QrRequest {
   content: string;
+  submitIfNotFound?: boolean;
   localSummary?: {
     riskLevel: string;
     findingTitles: string[];
@@ -36,12 +38,18 @@ export const analyzeQrProxy = onCall<QrRequest>(
 
     logger.info(`analyzeQrProxy triggered by ${request.auth.uid}`);
 
-    const vtResult = isUrl
-      ? await checkUrlSecurityVT(content)
+    const safeUrl = isUrl ? sanitizeUrlForExternal(content) : content;
+    const domainIntel = isUrl ? await lookupDomainIntelligence(safeUrl) : undefined;
+    const vtResult = isUrl && !domainIntel?.ssrfBlocked
+      ? await checkUrlSecurityVT(safeUrl, {
+          allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
+        })
       : {
           success: false,
           status: "unavailable" as const,
-          summary: "Not applicable for non-URL QR payload.",
+          summary: domainIntel?.ssrfBlocked
+            ? domainIntel.note
+            : "Not applicable for non-URL QR payload.",
           maliciousCount: 0,
           suspiciousCount: 0,
           harmlessCount: 0,
@@ -59,7 +67,7 @@ Return valid JSON:
   "immediateActions": ["urgent actions only if malicious, else empty array"]
 }`;
 
-    const prompt = `Decoded QR Content Preview: "${content.slice(0, 300)}"
+    const prompt = `Decoded QR Content Preview (Sanitized): "${safeUrl.slice(0, 300)}"
 Is Web URL: ${isUrl ? "Yes" : "No"}
 Local Indicators: ${localFindings.join(", ") || "None"}
 ${isUrl ? `VirusTotal Status: ${vtResult.status} (${vtResult.maliciousCount} malicious / ${vtResult.totalEngines} engines)` : "Static non-URL QR payload."}`;

@@ -7,6 +7,7 @@ import { enforceRateLimit } from "./utils/rateLimit";
 
 interface UrlRequest {
   url: string;
+  submitIfNotFound?: boolean;
   localSummary?: {
     riskLevel: string;
     riskScore: number;
@@ -50,7 +51,9 @@ export const analyzeUrlProxy = onCall<UrlRequest>(
           undetectedCount: 0,
           totalEngines: 0,
         }
-      : await checkUrlSecurityVT(domainIntel.sanitizedUrl);
+      : await checkUrlSecurityVT(domainIntel.sanitizedUrl, {
+          allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
+        });
 
     const systemInstruction = `You are CyberShield ShieldAI, an evidence-based cybersecurity assistant.
 You are ONLY explaining and summarizing deterministic URL findings and VirusTotal engine results.
@@ -63,7 +66,7 @@ Return valid JSON matching this schema:
   "immediateActions": ["urgent action only if malicious or high risk, else empty array"]
 }`;
 
-    const prompt = `Target URL: ${url}
+    const prompt = `Target URL (Sanitized): ${domainIntel.sanitizedUrl}
 Deterministic Local Risk: ${localRiskLevel}
 Local Indicators: ${localFindings.join(", ") || "None"}
 

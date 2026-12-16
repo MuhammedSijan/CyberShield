@@ -89,7 +89,7 @@ export const SecretDetector: React.FC = () => {
                   id="secret-config-file"
                   type="file"
                   accept=".env,.txt,.json,.yaml,.yml,.ts,.js,.py,.xml,.toml,.ini,.conf,.properties"
-                  className="hidden"
+                  className="sr-only peer"
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
@@ -104,7 +104,7 @@ export const SecretDetector: React.FC = () => {
                 />
                 <label
                   htmlFor="secret-config-file"
-                  className="font-mono text-[10px] px-2 py-1 rounded border border-[#343840] bg-[#101114] text-[#A8A0C8] hover:text-[#F2F2F3] cursor-pointer"
+                  className="font-mono text-[10px] px-2 py-1 rounded border border-[#343840] bg-[#101114] text-[#A8A0C8] hover:text-[#F2F2F3] peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-[#A8A0C8] cursor-pointer"
                 >
                   LOAD FILE (.ENV / CONFIG)
                 </label>

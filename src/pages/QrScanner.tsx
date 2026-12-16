@@ -20,6 +20,11 @@ import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
+import {
+  ExternalProcessingConsent,
+  type ConsentStatus,
+} from '../components/common/ExternalProcessingConsent';
+import { inspectAndSanitizeUrlForExternal } from '../services/ai/privacySanitizer';
 import { ToolHeader } from '../components/common/ToolHeader';
 import { QrReticleHudVisual } from '../components/hud/ToolHudVisuals';
 
@@ -27,7 +32,9 @@ export const QrScanner: React.FC = () => {
   const [selectedSourceName, setSelectedSourceName] = useState<string | null>(null);
   const [decodedContent, setDecodedContent] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<ConsentStatus>('idle');
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [publicSubmitDone, setPublicSubmitDone] = useState(false);
   const [result, setResult] = useState<SecurityAuditResult | null>(null);
   const [aiExplanation, setAiExplanation] = useState<AiExplanationResult | null>(null);
   const [savedRecord, setSavedRecord] = useState<ScanRecord | null>(null);
@@ -68,7 +75,9 @@ export const QrScanner: React.FC = () => {
       setSelectedSourceName(sourceLabel);
       setDecodedContent(content);
       setIsAnalyzing(true);
-      setAiLoading(true);
+      setConsentStatus('idle');
+      setConsentError(null);
+      setPublicSubmitDone(false);
       setAiExplanation(null);
       setSavedRecord(null);
 
@@ -76,22 +85,47 @@ export const QrScanner: React.FC = () => {
       setResult(localAudit);
       setIsAnalyzing(false);
 
+      const saved = await saveAuditResult(
+        localAudit,
+        `${localAudit.riskLevel} (${localAudit.riskScore}/100)`
+      );
+      setSavedRecord(saved);
+      setSelectedScanForAi(saved);
+
+      showToast(
+        'QR Decoded Safely',
+        'Payload inspected locally without launching destinations or transmitting externally.',
+        'success'
+      );
+    },
+    [saveAuditResult, setSelectedScanForAi, showToast]
+  );
+
+  const handleAuthorizeUrlLookup = async (submitIfNotFound = false) => {
+    if (!result || !decodedContent) return;
+    setConsentStatus('loading');
+    setConsentError(null);
+    try {
       const { audit: enrichedAudit, aiExplanation: explanation } = await aiService.enrichQrAudit(
-        content,
-        localAudit
+        decodedContent,
+        result,
+        { submitIfNotFound }
       );
       setResult(enrichedAudit);
       setAiExplanation(explanation);
-      setAiLoading(false);
+      setConsentStatus('completed');
+      if (submitIfNotFound) {
+        setPublicSubmitDone(true);
+      }
 
       const saved = await saveAuditResult(enrichedAudit, explanation.summary);
       setSavedRecord(saved);
       setSelectedScanForAi(saved);
-
-      showToast('QR Decoded Safely', 'Decoded content inspected without opening links.', 'success');
-    },
-    [saveAuditResult, setSelectedScanForAi, showToast]
-  );
+    } catch (err: unknown) {
+      setConsentStatus('error');
+      setConsentError(err instanceof Error ? err.message : 'External QR URL lookup failed.');
+    }
+  };
 
   const scanCameraFrame = useCallback(() => {
     if (!isCameraActiveRef.current || !videoRef.current || !canvasRef.current) return;
@@ -163,6 +197,9 @@ export const QrScanner: React.FC = () => {
     setSelectedSourceName(null);
     setDecodedContent(null);
     setResult(null);
+    setConsentStatus('idle');
+    setConsentError(null);
+    setPublicSubmitDone(false);
     setAiExplanation(null);
     setSavedRecord(null);
   };
@@ -209,8 +246,8 @@ export const QrScanner: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* File Drop Reticle */}
-          <label className="relative border border-dashed border-[#343840] hover:border-[#A8A0C8] rounded p-6 flex flex-col items-center justify-center text-center cursor-pointer bg-[#101114] min-h-[210px] transition-colors">
-            <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+          <label className="relative border border-dashed border-[#343840] hover:border-[#A8A0C8] focus-within:border-[#A8A0C8] focus-within:ring-2 focus-within:ring-[#A8A0C8]/50 rounded p-6 flex flex-col items-center justify-center text-center cursor-pointer bg-[#101114] min-h-[210px] transition-colors">
+            <input type="file" accept="image/*" onChange={handleFileUpload} className="sr-only" />
             <UploadCloud className="h-7 w-7 text-[#A8A0C8] mb-2.5" />
             <span className="font-display text-sm font-semibold text-[#F2F2F3]">
               Upload QR Image
@@ -278,7 +315,7 @@ export const QrScanner: React.FC = () => {
       </div>
 
       {/* Decoded Payload Readout + Assessment */}
-      {(isAnalyzing || aiLoading) && !result && (
+      {isAnalyzing && !result && (
         <div className="cs-panel rounded p-8 flex items-center justify-center gap-2.5 text-sm text-[#A3A6AD]">
           <Loader2 className="h-4 w-4 animate-spin text-[#A8A0C8]" />
           <span>Decoding &amp; analyzing QR destination...</span>
@@ -298,6 +335,45 @@ export const QrScanner: React.FC = () => {
 
       {result ? (
         <div className="space-y-4">
+          {result.rawDetails?.payloadType === 'url' && decodedContent && (
+            <>
+              <ExternalProcessingConsent
+                title="Check QR Destination URL Reputation"
+                description="Non-URL payloads (Wi-Fi passwords, UPI URIs, contacts) never leave your browser. Authorize only if you want VirusTotal and Gemini to check the sanitized URL."
+                recipientLabel="VirusTotal, DoH/RDAP & ShieldAI"
+                transmittedItems={[
+                  'Sanitized destination URL with credentials, fragments, and tokens stripped',
+                  'Cache-only VirusTotal GET lookup (no automatic public submission on 404)',
+                ]}
+                sanitizedPreview={
+                  inspectAndSanitizeUrlForExternal(
+                    String(result.rawDetails?.normalizedUrl || decodedContent)
+                  ).sanitizedUrl
+                }
+                status={consentStatus}
+                primaryActionLabel="Check Destination Reputation"
+                errorMessage={consentError}
+                onAuthorize={() => void handleAuthorizeUrlLookup(false)}
+                onDecline={() => setConsentStatus('declined')}
+              />
+              {consentStatus === 'completed' &&
+                !publicSubmitDone &&
+                result.externalVerificationStatus?.includes('Not automatically submitted to protect URL privacy') && (
+                  <div className="p-4 rounded bg-[#D9B16F]/10 border border-[#D9B16F]/35 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-[#F2F2F3]">
+                      No cached VirusTotal report existed for this QR destination.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleAuthorizeUrlLookup(true)}
+                      className="h-8 px-3.5 rounded bg-[#D9B16F] text-[#101114] text-xs font-semibold cursor-pointer"
+                    >
+                      Submit Sanitized URL Publicly
+                    </button>
+                  </div>
+                )}
+            </>
+          )}
           <QrReticleHudVisual
             active={isCameraActive || isAnalyzing}
             payloadType={String(result.rawDetails?.payloadType || 'IDLE')}
@@ -305,7 +381,7 @@ export const QrScanner: React.FC = () => {
           <SecurityResultCard
             result={result}
             aiExplanation={aiExplanation}
-            aiLoading={aiLoading}
+            aiLoading={consentStatus === 'loading'}
             savedRecord={savedRecord}
           />
         </div>

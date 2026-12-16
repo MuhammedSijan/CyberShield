@@ -19,25 +19,52 @@ const SENSITIVE_QUERY_KEYS = new Set([
   "secret",
   "token",
   "access_token",
+  "id_token",
+  "refresh_token",
   "api_key",
   "apikey",
   "auth",
   "session",
   "sessionid",
+  "sid",
   "otp",
   "pin",
+  "sig",
+  "signature",
+  "code",
+  "state",
+  "nonce",
+  "key",
+  "credential",
+  "expires",
+  "x-amz-signature",
+  "x-amz-credential",
+  "x-amz-security-token",
+  "sv",
+  "se",
+  "sr",
+  "sp",
 ]);
+
+const SENSITIVE_PATH_PREFIX_RE =
+  /(\/(?:reset[-_]?password|verify[-_]?(?:email|token|account)?|auth\/callback|magic[-_]?link|d|file\/d|share|invite)\/)([^/?#]{6,})/gi;
 
 export function sanitizeUrlForExternal(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
     parsed.username = "";
     parsed.password = "";
-    for (const key of Array.from(parsed.searchParams.keys())) {
+    parsed.hash = "";
+    for (const [key, val] of Array.from(parsed.searchParams.entries())) {
       if (SENSITIVE_QUERY_KEYS.has(key.toLowerCase())) {
         parsed.searchParams.set(key, "REDACTED");
+      } else if (val.length >= 24 && /^[A-Za-z0-9._~+/=-]{24,}$/.test(val)) {
+        parsed.searchParams.set(key, "REDACTED_TOKEN");
       }
     }
+    parsed.pathname = parsed.pathname
+      .replace(SENSITIVE_PATH_PREFIX_RE, (_full, prefix: string) => `${prefix}REDACTED_ID`)
+      .replace(/\/[A-Za-z0-9_-]{32,}(?=\/|$)/g, "/REDACTED_TOKEN");
     return parsed.toString();
   } catch {
     return rawUrl.slice(0, 256);

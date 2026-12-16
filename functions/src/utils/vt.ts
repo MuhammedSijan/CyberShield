@@ -32,7 +32,14 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = VT_T
   }
 }
 
-export async function checkUrlSecurityVT(url: string): Promise<VtScanResult> {
+export interface VtUrlLookupOptions {
+  allowSubmitIfNotFound?: boolean;
+}
+
+export async function checkUrlSecurityVT(
+  url: string,
+  options: VtUrlLookupOptions = {}
+): Promise<VtScanResult> {
   const apiKey = process.env.VIRUSTOTAL_API_KEY;
   if (!apiKey) {
     logger.warn("VIRUSTOTAL_API_KEY is not configured on the server.");
@@ -65,7 +72,22 @@ export async function checkUrlSecurityVT(url: string): Promise<VtScanResult> {
     });
 
     if (response.status === 404) {
-      logger.info(`URL not found in VirusTotal database: ${url}. Submitting for scan.`);
+      if (!options.allowSubmitIfNotFound) {
+        logger.info("VirusTotal URL record not found; automatic public submission skipped for privacy.");
+        return {
+          success: false,
+          status: "not-found",
+          summary: "No prior VirusTotal report exists for this URL. Not automatically submitted to protect URL privacy.",
+          maliciousCount: 0,
+          suspiciousCount: 0,
+          harmlessCount: 0,
+          undetectedCount: 0,
+          totalEngines: 0,
+          error: "Not found in VirusTotal",
+        };
+      }
+
+      logger.info("User-authorized VirusTotal URL scan submission initiated.");
       const submitResponse = await fetchWithTimeout("https://www.virustotal.com/api/v3/urls", {
         method: "POST",
         headers: {

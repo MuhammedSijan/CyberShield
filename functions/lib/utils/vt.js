@@ -14,7 +14,7 @@ async function fetchWithTimeout(url, init, timeoutMs = VT_TIMEOUT_MS) {
         clearTimeout(timer);
     }
 }
-async function checkUrlSecurityVT(url) {
+async function checkUrlSecurityVT(url, options = {}) {
     const apiKey = process.env.VIRUSTOTAL_API_KEY;
     if (!apiKey) {
         firebase_functions_1.logger.warn("VIRUSTOTAL_API_KEY is not configured on the server.");
@@ -44,7 +44,21 @@ async function checkUrlSecurityVT(url) {
             },
         });
         if (response.status === 404) {
-            firebase_functions_1.logger.info(`URL not found in VirusTotal database: ${url}. Submitting for scan.`);
+            if (!options.allowSubmitIfNotFound) {
+                firebase_functions_1.logger.info("VirusTotal URL record not found; automatic public submission skipped for privacy.");
+                return {
+                    success: false,
+                    status: "not-found",
+                    summary: "No prior VirusTotal report exists for this URL. Not automatically submitted to protect URL privacy.",
+                    maliciousCount: 0,
+                    suspiciousCount: 0,
+                    harmlessCount: 0,
+                    undetectedCount: 0,
+                    totalEngines: 0,
+                    error: "Not found in VirusTotal",
+                };
+            }
+            firebase_functions_1.logger.info("User-authorized VirusTotal URL scan submission initiated.");
             const submitResponse = await fetchWithTimeout("https://www.virustotal.com/api/v3/urls", {
                 method: "POST",
                 headers: {

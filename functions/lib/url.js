@@ -37,7 +37,9 @@ exports.analyzeUrlProxy = (0, https_1.onCall)({
             undetectedCount: 0,
             totalEngines: 0,
         }
-        : await (0, vt_1.checkUrlSecurityVT)(domainIntel.sanitizedUrl);
+        : await (0, vt_1.checkUrlSecurityVT)(domainIntel.sanitizedUrl, {
+            allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
+        });
     const systemInstruction = `You are CyberShield ShieldAI, an evidence-based cybersecurity assistant.
 You are ONLY explaining and summarizing deterministic URL findings and VirusTotal engine results.
 Do NOT invent findings or claim a URL is completely safe if VirusTotal did not complete or returned not-found.
@@ -48,7 +50,7 @@ Return valid JSON matching this schema:
   "recommendations": ["2 to 3 practical user actions"],
   "immediateActions": ["urgent action only if malicious or high risk, else empty array"]
 }`;
-    const prompt = `Target URL: ${url}
+    const prompt = `Target URL (Sanitized): ${domainIntel.sanitizedUrl}
 Deterministic Local Risk: ${localRiskLevel}
 Local Indicators: ${localFindings.join(", ") || "None"}
 

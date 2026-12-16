@@ -199,6 +199,7 @@ export const FloatingShieldAI: React.FC = () => {
         {isAiDrawerOpen && (
           <motion.section
             role="dialog"
+            aria-modal="true"
             aria-label="ShieldAI Security Assistant"
             initial={{ opacity: 0, y: 14, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -488,6 +489,7 @@ export const FloatingShieldAI: React.FC = () => {
           setIsMinimized(false);
           setIsAiDrawerOpen(!isAiDrawerOpen);
         }}
+        aria-expanded={isAiDrawerOpen}
         aria-label={isAiDrawerOpen ? 'Close ShieldAI assistant' : 'Open ShieldAI assistant'}
         className="flex items-center gap-2.5 px-4 py-2.5 rounded bg-[#1D2025] hover:bg-[#24272D] text-[#F2F2F3] shadow-space-elevated border border-[#A8A0C8]/55 cursor-pointer transition-colors"
       >

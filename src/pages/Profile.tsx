@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useSecurity } from '../context/SecurityContext';
 import { useToast } from '../hooks/useToast';
@@ -15,6 +15,10 @@ export const Profile: React.FC = () => {
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPwdModal, setShowPwdModal] = useState(false);
+  const editTriggerRef = useRef<HTMLButtonElement>(null);
+  const pwdTriggerRef = useRef<HTMLButtonElement>(null);
+  const editFirstInputRef = useRef<HTMLInputElement>(null);
+  const pwdCurrentInputRef = useRef<HTMLInputElement>(null);
 
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [lastName, setLastName] = useState(user?.lastName || '');
@@ -33,15 +37,39 @@ export const Profile: React.FC = () => {
   }, [user]);
 
   useEffect(() => {
+    if (showEditModal) {
+      const t = setTimeout(() => editFirstInputRef.current?.focus(), 20);
+      return () => clearTimeout(t);
+    }
+  }, [showEditModal]);
+
+  useEffect(() => {
+    if (showPwdModal) {
+      const t = setTimeout(() => pwdCurrentInputRef.current?.focus(), 20);
+      return () => clearTimeout(t);
+    }
+  }, [showPwdModal]);
+
+  const closeEditModal = () => {
+    setShowEditModal(false);
+    setTimeout(() => editTriggerRef.current?.focus(), 10);
+  };
+
+  const closePwdModal = () => {
+    setShowPwdModal(false);
+    setTimeout(() => pwdTriggerRef.current?.focus(), 10);
+  };
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowEditModal(false);
-        setShowPwdModal(false);
+        if (showEditModal) closeEditModal();
+        if (showPwdModal) closePwdModal();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [showEditModal, showPwdModal]);
 
   const loginMethod = guestMode
     ? 'Anonymous Guest Session'
@@ -185,6 +213,7 @@ export const Profile: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
             {!guestMode && (
               <button
+                ref={editTriggerRef}
                 type="button"
                 onClick={() => setShowEditModal(true)}
                 className="h-10 px-3 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#F2F2F3] flex items-center justify-center gap-1.5 cursor-pointer"
@@ -195,6 +224,7 @@ export const Profile: React.FC = () => {
 
             {canChangePassword && (
               <button
+                ref={pwdTriggerRef}
                 type="button"
                 onClick={() => setShowPwdModal(true)}
                 className="h-10 px-3 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#F2F2F3] flex items-center justify-center gap-1.5 cursor-pointer"
@@ -256,17 +286,22 @@ export const Profile: React.FC = () => {
       {showEditModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#101114]/80"
-          onClick={() => setShowEditModal(false)}
+          onClick={closeEditModal}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-profile-modal-title"
             className="w-full max-w-md bg-[#1D2025] border border-[#343840] rounded p-6 space-y-4 shadow-space-elevated"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#343840]">
-              <h3 className="font-display text-base font-bold text-[#F2F2F3]">Edit Operator Name</h3>
+              <h3 id="edit-profile-modal-title" className="font-display text-base font-bold text-[#F2F2F3]">
+                Edit Operator Name
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowEditModal(false)}
+                onClick={closeEditModal}
                 aria-label="Close modal"
                 className="text-[#747982] hover:text-[#F2F2F3] cursor-pointer p-1"
               >
@@ -280,6 +315,7 @@ export const Profile: React.FC = () => {
                   First Name
                 </label>
                 <input
+                  ref={editFirstInputRef}
                   id="edit-first-name"
                   type="text"
                   value={firstName}
@@ -304,7 +340,7 @@ export const Profile: React.FC = () => {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowEditModal(false)}
+                  onClick={closeEditModal}
                   className="h-10 px-4 text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] cursor-pointer"
                 >
                   Cancel
@@ -326,17 +362,22 @@ export const Profile: React.FC = () => {
       {showPwdModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#101114]/80"
-          onClick={() => setShowPwdModal(false)}
+          onClick={closePwdModal}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-pwd-modal-title"
             className="w-full max-w-md bg-[#1D2025] border border-[#343840] rounded p-6 space-y-4 shadow-space-elevated"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#343840]">
-              <h3 className="font-display text-base font-bold text-[#F2F2F3]">Change Password</h3>
+              <h3 id="change-pwd-modal-title" className="font-display text-base font-bold text-[#F2F2F3]">
+                Change Password
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowPwdModal(false)}
+                onClick={closePwdModal}
                 aria-label="Close modal"
                 className="text-[#747982] hover:text-[#F2F2F3] cursor-pointer p-1"
               >
@@ -350,6 +391,7 @@ export const Profile: React.FC = () => {
                   Current Password
                 </label>
                 <input
+                  ref={pwdCurrentInputRef}
                   id="pwd-current"
                   type="password"
                   value={oldPassword}

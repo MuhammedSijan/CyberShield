@@ -4,6 +4,7 @@ exports.analyzeQrProxy = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
 const vt_1 = require("./utils/vt");
+const urlIntel_1 = require("./utils/urlIntel");
 const gemini_1 = require("./utils/gemini");
 const rateLimit_1 = require("./utils/rateLimit");
 exports.analyzeQrProxy = (0, https_1.onCall)({
@@ -24,12 +25,18 @@ exports.analyzeQrProxy = (0, https_1.onCall)({
         ? request.data.localSummary.findingTitles.slice(0, 10).map((s) => String(s).slice(0, 120))
         : [];
     firebase_functions_1.logger.info(`analyzeQrProxy triggered by ${request.auth.uid}`);
-    const vtResult = isUrl
-        ? await (0, vt_1.checkUrlSecurityVT)(content)
+    const safeUrl = isUrl ? (0, urlIntel_1.sanitizeUrlForExternal)(content) : content;
+    const domainIntel = isUrl ? await (0, urlIntel_1.lookupDomainIntelligence)(safeUrl) : undefined;
+    const vtResult = isUrl && !domainIntel?.ssrfBlocked
+        ? await (0, vt_1.checkUrlSecurityVT)(safeUrl, {
+            allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
+        })
         : {
             success: false,
             status: "unavailable",
-            summary: "Not applicable for non-URL QR payload.",
+            summary: domainIntel?.ssrfBlocked
+                ? domainIntel.note
+                : "Not applicable for non-URL QR payload.",
             maliciousCount: 0,
             suspiciousCount: 0,
             harmlessCount: 0,
@@ -45,7 +52,7 @@ Return valid JSON:
   "recommendations": ["practical user recommendations"],
   "immediateActions": ["urgent actions only if malicious, else empty array"]
 }`;
-    const prompt = `Decoded QR Content Preview: "${content.slice(0, 300)}"
+    const prompt = `Decoded QR Content Preview (Sanitized): "${safeUrl.slice(0, 300)}"
 Is Web URL: ${isUrl ? "Yes" : "No"}
 Local Indicators: ${localFindings.join(", ") || "None"}
 ${isUrl ? `VirusTotal Status: ${vtResult.status} (${vtResult.maliciousCount} malicious / ${vtResult.totalEngines} engines)` : "Static non-URL QR payload."}`;
