@@ -32,11 +32,12 @@ export function generateLocalSecurityAdvisory(scans: ScanRecord[]): SecurityAdvi
     };
   }
 
-  const highRiskScans = scans.filter(
+  const nonPasswordScans = scans.filter((s) => s.toolId !== 'password-checker');
+  const highRiskScans = nonPasswordScans.filter(
     (s) => s.riskLevel === 'High risk' || s.riskLevel === 'Confirmed malicious'
   );
-  const suspiciousScans = scans.filter((s) => s.riskLevel === 'Suspicious');
-  const cleanScans = scans.filter(
+  const suspiciousScans = nonPasswordScans.filter((s) => s.riskLevel === 'Suspicious');
+  const cleanScans = nonPasswordScans.filter(
     (s) => s.riskLevel === 'No obvious risk detected' || s.riskLevel === 'Low risk'
   );
 
@@ -93,7 +94,9 @@ export function generateLocalSecurityAdvisory(scans: ScanRecord[]): SecurityAdvi
       ? `${suspiciousScans.length} Suspicious Item${suspiciousScans.length === 1 ? '' : 's'} Under Review`
       : `${scans.length} Completed Audit${scans.length === 1 ? '' : 's'} — No High-Risk Findings`;
 
-  const explanation = `Summary compiled from ${scans.length} recorded scan(s): ${cleanScans.length} low/no obvious risk, ${suspiciousScans.length} suspicious, and ${highRiskScans.length} high-risk or confirmed malicious.`;
+  const explanation = `Summary compiled from ${nonPasswordScans.length} non-password audit(s) in loaded history: ${cleanScans.length} low/no obvious risk, ${suspiciousScans.length} suspicious, and ${highRiskScans.length} high-risk or confirmed malicious.${
+    weakPasswords.length > 0 ? ` (${weakPasswords.length} weak/fair password check(s) tracked separately.)` : ''
+  }`;
 
   return {
     summary,

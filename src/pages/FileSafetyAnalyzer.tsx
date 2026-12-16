@@ -1,20 +1,26 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { UploadCloud, RefreshCw, Lock, Loader2, Copy, FileSearch } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
-import { analyzeFileSafety } from '../services/securityEngine/fileAnalyzer';
+import { analyzeFileSafety, MAX_FILE_BYTES } from '../services/securityEngine/fileAnalyzer';
+import { extractFileMetadata } from '../services/securityEngine/resultAdapters';
 import type { SecurityAuditResult } from '../services/securityEngine/types';
 import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
+import {
+  ExternalProcessingConsent,
+  type ConsentStatus,
+} from '../components/common/ExternalProcessingConsent';
 import { ToolHeader } from '../components/common/ToolHeader';
 import { FileContainerHudVisual } from '../components/hud/ToolHudVisuals';
 
 export const FileSafetyAnalyzer: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<ConsentStatus>('idle');
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [result, setResult] = useState<SecurityAuditResult | null>(null);
   const [aiExplanation, setAiExplanation] = useState<AiExplanationResult | null>(null);
   const [savedRecord, setSavedRecord] = useState<ScanRecord | null>(null);
@@ -23,10 +29,22 @@ export const FileSafetyAnalyzer: React.FC = () => {
   const { showToast } = useToast();
   const { saveAuditResult, setSelectedScanForAi } = useSecurity();
 
+  const fileMetadata = useMemo(() => extractFileMetadata(result), [result]);
+
   const inspectFile = async (file: File) => {
+    if (file.size > MAX_FILE_BYTES) {
+      showToast(
+        'File Exceeds 100 MB Limit',
+        'Local browser inspection is capped at 100 MB to prevent memory exhaustion.',
+        'warning'
+      );
+      return;
+    }
+
     setSelectedFile(file);
     setIsAnalyzing(true);
-    setAiLoading(true);
+    setConsentStatus('idle');
+    setConsentError(null);
     setAiExplanation(null);
     setSavedRecord(null);
 
@@ -36,42 +54,57 @@ export const FileSafetyAnalyzer: React.FC = () => {
       setIsAnalyzing(false);
 
       if (localAudit.overallStatus === 'failed') {
-        setAiLoading(false);
         return;
       }
 
-      const raw = (localAudit.rawDetails || {}) as Record<string, unknown>;
-      const sha256Hash = String(raw.sha256Hash || '');
-
-      const { audit: enrichedAudit, aiExplanation: explanation } = await aiService.enrichFileAudit(
-        {
-          name: file.name,
-          extension: String(raw.declaredExtension || ''),
-          mimeType: file.type || 'application/octet-stream',
-          size: file.size,
-          hash: sha256Hash,
-        },
-        localAudit
+      const saved = await saveAuditResult(
+        localAudit,
+        `${localAudit.riskLevel} (${localAudit.riskScore}/100)`
       );
-      setResult(enrichedAudit);
-      setAiExplanation(explanation);
-      setAiLoading(false);
-
-      const saved = await saveAuditResult(enrichedAudit, explanation.summary);
       setSavedRecord(saved);
       setSelectedScanForAi(saved);
 
-      showToast('File Audit Complete', `Assessment: ${enrichedAudit.riskLevel}`, 'success');
+      showToast(
+        'Local File Audit Complete',
+        `Assessment: ${localAudit.riskLevel}. External VirusTotal lookup awaits your consent.`,
+        'success'
+      );
     } catch (err: unknown) {
       setIsAnalyzing(false);
-      setAiLoading(false);
       const msg = err instanceof Error ? err.message : 'Unable to inspect file.';
       showToast('File Inspection Error', msg, 'danger');
     }
   };
 
-  const raw = (result?.rawDetails || {}) as Record<string, unknown>;
-  const sha256 = raw.sha256 ? String(raw.sha256) : raw.sha256Hash ? String(raw.sha256Hash) : null;
+  const handleAuthorizeExternalHashLookup = async () => {
+    if (!result || !selectedFile || !fileMetadata.sha256) return;
+    setConsentStatus('loading');
+    setConsentError(null);
+    try {
+      const { audit: enrichedAudit, aiExplanation: explanation } = await aiService.enrichFileAudit(
+        {
+          name: selectedFile.name,
+          extension: fileMetadata.extension === 'none' ? '' : fileMetadata.extension,
+          mimeType: fileMetadata.mimeType,
+          size: fileMetadata.fileSize || selectedFile.size,
+          hash: fileMetadata.sha256,
+        },
+        result
+      );
+      setResult(enrichedAudit);
+      setAiExplanation(explanation);
+      setConsentStatus('completed');
+
+      const saved = await saveAuditResult(enrichedAudit, explanation.summary);
+      setSavedRecord(saved);
+      setSelectedScanForAi(saved);
+    } catch (err: unknown) {
+      setConsentStatus('error');
+      setConsentError(err instanceof Error ? err.message : 'External hash lookup failed.');
+    }
+  };
+
+  const sha256 = fileMetadata.sha256;
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 text-left">
@@ -111,9 +144,12 @@ export const FileSafetyAnalyzer: React.FC = () => {
             const file = e.target.files?.[0];
             if (file) void inspectFile(file);
           }}
-          className="hidden"
+          className="sr-only peer"
         />
-        <label htmlFor="file-safety-input" className="cursor-pointer flex flex-col items-center">
+        <label
+          htmlFor="file-safety-input"
+          className="cursor-pointer flex flex-col items-center peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-[#A8A0C8]/70 rounded p-2"
+        >
           <div className="h-12 w-12 rounded border border-[#343840] bg-[#1D2025] text-[#A8A0C8] flex items-center justify-center mb-3">
             {isAnalyzing ? <Loader2 className="h-6 w-6 animate-spin" /> : <UploadCloud className="h-6 w-6" />}
           </div>
@@ -135,6 +171,8 @@ export const FileSafetyAnalyzer: React.FC = () => {
               onClick={() => {
                 setSelectedFile(null);
                 setResult(null);
+                setConsentStatus('idle');
+                setConsentError(null);
                 setAiExplanation(null);
                 setSavedRecord(null);
               }}
@@ -153,25 +191,25 @@ export const FileSafetyAnalyzer: React.FC = () => {
             <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
               <span className="font-mono text-[10px] uppercase text-[#747982] block">DECLARED EXTENSION</span>
               <span className="font-mono text-sm font-semibold text-[#F2F2F3]">
-                {String(raw.declaredExtension || 'none')}
+                {fileMetadata.extension}
               </span>
             </div>
             <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
               <span className="font-mono text-[10px] uppercase text-[#747982] block">DETECTED FORMAT</span>
               <span className="font-mono text-sm font-semibold text-[#A8A0C8]">
-                {String(raw.detectedFormat || 'unrecognized')}
+                {fileMetadata.magicFormat}
               </span>
             </div>
             <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
               <span className="font-mono text-[10px] uppercase text-[#747982] block">MIME TYPE</span>
               <span className="font-mono text-xs font-medium text-[#F2F2F3] break-all">
-                {String(raw.mimeType || 'application/octet-stream')}
+                {fileMetadata.mimeType}
               </span>
             </div>
             <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] space-y-0.5">
               <span className="font-mono text-[10px] uppercase text-[#747982] block">BYTE SIZE</span>
               <span className="font-mono text-sm font-semibold text-[#F2F2F3]">
-                {selectedFile.size.toLocaleString()} bytes
+                {(fileMetadata.fileSize || selectedFile.size).toLocaleString()} bytes
               </span>
             </div>
           </div>
@@ -201,16 +239,46 @@ export const FileSafetyAnalyzer: React.FC = () => {
 
       {result ? (
         <div className="space-y-4">
+          {sha256 && result.overallStatus !== 'failed' && (
+            <ExternalProcessingConsent
+              title="Query VirusTotal & ShieldAI for SHA-256 Hash"
+              description="Local binary checks are complete. Authorize sending only the computed SHA-256 digest and anonymized container metadata to VirusTotal and Gemini."
+              recipientLabel="VirusTotal File Hash API & ShieldAI"
+              transmittedItems={[
+                `SHA-256 digest: ${sha256}`,
+                `Anonymized label: artifact.${fileMetadata.extension === 'none' ? 'bin' : fileMetadata.extension}`,
+                `MIME type & byte size (${(fileMetadata.fileSize || selectedFile?.size || 0).toLocaleString()} bytes)`,
+                'Never uploads raw file contents or original filename',
+              ]}
+              sanitizedPreview={JSON.stringify(
+                {
+                  sha256,
+                  label: `artifact.${fileMetadata.extension === 'none' ? 'bin' : fileMetadata.extension}`,
+                  mimeType: fileMetadata.mimeType,
+                  sizeBytes: fileMetadata.fileSize || selectedFile?.size || 0,
+                },
+                null,
+                2
+              )}
+              caveatNote="An unknown SHA-256 hash means no prior VirusTotal report exists; it never proves a file is safe."
+              status={consentStatus}
+              primaryActionLabel="Check SHA-256 Reputation"
+              errorMessage={consentError}
+              onAuthorize={() => void handleAuthorizeExternalHashLookup()}
+              onDecline={() => setConsentStatus('declined')}
+            />
+          )}
+
           <FileContainerHudVisual
             sha256={sha256 || undefined}
-            magicFormat={raw.magicFormat ? String(raw.magicFormat) : undefined}
-            archiveInspected={Boolean(raw.archiveInspected)}
-            archiveEntryCount={Number(raw.archiveEntryCount || 0)}
+            magicFormat={fileMetadata.magicFormat}
+            archiveInspected={fileMetadata.archiveInspected}
+            archiveEntryCount={fileMetadata.archiveEntryCount}
           />
           <SecurityResultCard
             result={result}
             aiExplanation={aiExplanation}
-            aiLoading={aiLoading}
+            aiLoading={consentStatus === 'loading'}
             savedRecord={savedRecord}
           />
         </div>

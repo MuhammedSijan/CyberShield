@@ -3,6 +3,7 @@ import type { SecurityAuditResult, SecurityFinding } from './types';
 import { assessRisk } from './riskEngine';
 
 export const FILE_RULES_VERSION = '2.1.0';
+export const MAX_FILE_BYTES = 100 * 1024 * 1024; // 100 MB safety ceiling in browser RAM
 
 const MAX_ARCHIVE_ENTRIES = 250;
 const MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
@@ -119,14 +120,110 @@ export async function analyzeFileSafety(file: File): Promise<SecurityAuditResult
   const recommendedActions: string[] = [];
   const completedChecks = ['Web Crypto SHA-256 hashing', 'Magic-byte signature verification', 'Extension & MIME validation'];
 
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  const sha256 = await calculateArrayBufferSHA256(buffer);
-
   const lowerName = file.name.toLowerCase();
   const segments = lowerName.split('.');
   const primaryExtension = segments.length > 1 ? segments[segments.length - 1] : '';
   const priorExtension = segments.length > 2 ? segments[segments.length - 2] : '';
+
+  if (file.size <= 0) {
+    return {
+      toolId: 'file-analyzer',
+      toolName: 'File Safety Analyzer',
+      inputType: 'file',
+      assessmentKind: 'threat',
+      inputSummary: `${file.name} (0 B)`,
+      overallStatus: 'failed',
+      riskLevel: 'Analysis failed',
+      displayClassification: 'Analysis failed',
+      riskScore: 0,
+      confidence: 0,
+      ruleEngineVersion: FILE_RULES_VERSION,
+      checkCoverage: { completed: [], unavailable: [], notApplicable: ['VirusTotal SHA-256 hash lookup'] },
+      findings: [
+        {
+          id: 'file_empty',
+          ruleId: 'file.validation.empty',
+          ruleVersion: FILE_RULES_VERSION,
+          category: 'file',
+          title: 'Empty File Selected',
+          description: 'Selected file contains 0 bytes and cannot be inspected.',
+          severity: 'info',
+          source: 'deterministic',
+        },
+      ],
+      recommendedActions: ['Select a non-empty file to inspect.'],
+      analysisLimitations: limitations,
+      externalVerificationPerformed: false,
+      externalVerificationStatus: 'Not performed (empty file)',
+      timestamp: new Date().toISOString(),
+      errorReason: 'Empty file (0 bytes)',
+      rawDetails: {
+        fileName: file.name,
+        fileSize: 0,
+        formattedSize: '0 B',
+        extension: primaryExtension,
+        mimeType: file.type || 'application/octet-stream',
+        sha256: null,
+        magicFormat: 'Empty file',
+      },
+    };
+  }
+
+  if (file.size > MAX_FILE_BYTES) {
+    return {
+      toolId: 'file-analyzer',
+      toolName: 'File Safety Analyzer',
+      inputType: 'file',
+      assessmentKind: 'threat',
+      inputSummary: `${file.name} (${formatFileSize(file.size)})`,
+      overallStatus: 'failed',
+      riskLevel: 'Analysis failed',
+      displayClassification: 'File Too Large (> 100 MB)',
+      riskScore: 0,
+      confidence: 0,
+      ruleEngineVersion: FILE_RULES_VERSION,
+      checkCoverage: {
+        completed: ['Pre-read file size validation'],
+        unavailable: [],
+        notApplicable: ['Full browser memory buffer read'],
+      },
+      findings: [
+        {
+          id: 'file_exceeds_size_limit',
+          ruleId: 'file.validation.max_size',
+          ruleVersion: FILE_RULES_VERSION,
+          category: 'file',
+          title: 'File Exceeds 100 MB Browser Inspection Limit',
+          description: `File size (${formatFileSize(file.size)}) exceeds CyberShield's 100 MB browser safety threshold to prevent memory exhaustion.`,
+          severity: 'info',
+          source: 'deterministic',
+          evidence: `Size=${file.size} bytes (Limit=${MAX_FILE_BYTES} bytes)`,
+          remediation: 'Compute SHA-256 locally using OS tools (e.g., sha256sum / Get-FileHash) or scan via native endpoint antivirus.',
+        },
+      ],
+      recommendedActions: [
+        'Use native endpoint antivirus or CLI checksum tools for files larger than 100 MB.',
+      ],
+      analysisLimitations: limitations,
+      externalVerificationPerformed: false,
+      externalVerificationStatus: 'Skipped (file exceeds 100 MB browser limit)',
+      timestamp: new Date().toISOString(),
+      errorReason: 'File exceeds 100 MB browser analysis limit',
+      rawDetails: {
+        fileName: file.name,
+        fileSize: file.size,
+        formattedSize: formatFileSize(file.size),
+        extension: primaryExtension,
+        mimeType: file.type || 'application/octet-stream',
+        sha256: null,
+        magicFormat: 'Skipped (exceeds 100 MB limit)',
+      },
+    };
+  }
+
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const sha256 = await calculateArrayBufferSHA256(buffer);
 
   // 1. Deceptive Unicode Bidi / RTLO spoofing in filename
   if (BIDI_CONTROL_REGEX.test(file.name)) {

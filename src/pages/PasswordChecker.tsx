@@ -9,6 +9,10 @@ import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
+import {
+  ExternalProcessingConsent,
+  type ConsentStatus,
+} from '../components/common/ExternalProcessingConsent';
 import { ToolHeader } from '../components/common/ToolHeader';
 import { PasswordStrengthVisual } from '../components/hud/ToolHudVisuals';
 
@@ -16,7 +20,8 @@ export const PasswordChecker: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<ConsentStatus>('idle');
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [result, setResult] = useState<SecurityAuditResult | null>(null);
   const [aiExplanation, setAiExplanation] = useState<AiExplanationResult | null>(null);
   const [savedRecord, setSavedRecord] = useState<ScanRecord | null>(null);
@@ -33,7 +38,8 @@ export const PasswordChecker: React.FC = () => {
     }
 
     setIsAnalyzing(true);
-    setAiLoading(true);
+    setConsentStatus('idle');
+    setConsentError(null);
     setAiExplanation(null);
     setSavedRecord(null);
 
@@ -70,14 +76,31 @@ export const PasswordChecker: React.FC = () => {
       setSuggestions([]);
     }
 
-    const explanation = await aiService.explainPasswordMetadata(localAudit);
-    setAiExplanation(explanation);
-    setAiLoading(false);
-
-    const saved = await saveAuditResult(localAudit, explanation.summary);
+    const saved = await saveAuditResult(
+      localAudit,
+      localAudit.displayClassification || localAudit.riskLevel
+    );
     setSavedRecord(saved);
 
-    showToast('Password Evaluated', `Assessment: ${localAudit.riskLevel}`, 'success');
+    showToast(
+      'Password Evaluated Locally',
+      `Classification: ${localAudit.displayClassification || localAudit.riskLevel}`,
+      'success'
+    );
+  };
+
+  const handleAuthorizeMetadataAdvice = async () => {
+    if (!result) return;
+    setConsentStatus('loading');
+    setConsentError(null);
+    try {
+      const explanation = await aiService.explainPasswordMetadata(result);
+      setAiExplanation(explanation);
+      setConsentStatus('completed');
+    } catch (err: unknown) {
+      setConsentStatus('error');
+      setConsentError(err instanceof Error ? err.message : 'Unable to fetch metadata guidance.');
+    }
   };
 
   const raw = (result?.rawDetails || {}) as Record<string, unknown>;
@@ -253,10 +276,25 @@ export const PasswordChecker: React.FC = () => {
               metrics={result.passwordMetrics}
               hasInput={Boolean(password)}
             />
+            <ExternalProcessingConsent
+              title="Optional ShieldAI Hardening Guidance (Numeric Metrics Only)"
+              description="Your password remains strictly in local browser memory. Authorize only if you want AI coaching based on anonymous character-length and entropy counts."
+              recipientLabel="ShieldAI / Gemini via Cloud Function"
+              transmittedItems={[
+                `Length (${String(raw.length ?? result.passwordMetrics?.length ?? 0)}) & entropy estimate (${String(raw.entropyBits ?? result.passwordMetrics?.entropyBits ?? 0)} bits)`,
+                `Strength band (${result.displayClassification || result.riskLevel}) & character-class booleans only`,
+                'Never transmits raw passwords, hashes, patterns, or fragments',
+              ]}
+              status={consentStatus}
+              primaryActionLabel="Request Metadata-Only Guidance"
+              errorMessage={consentError}
+              onAuthorize={() => void handleAuthorizeMetadataAdvice()}
+              onDecline={() => setConsentStatus('declined')}
+            />
             <SecurityResultCard
               result={result}
               aiExplanation={aiExplanation}
-              aiLoading={aiLoading}
+              aiLoading={consentStatus === 'loading'}
               savedRecord={savedRecord}
               allowAiExplain={false}
             />

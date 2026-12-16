@@ -22,7 +22,7 @@ export const Footer: React.FC = () => {
             Security Reports
           </Link>
           <Link to="/" className="hover:text-[#F2F2F3] transition-colors">
-            Public Overview
+            Home
           </Link>
           <span className="font-mono text-[11px]">© {new Date().getFullYear()} CYBERSHIELD</span>
         </div>

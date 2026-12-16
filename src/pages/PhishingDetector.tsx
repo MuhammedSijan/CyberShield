@@ -9,8 +9,14 @@ import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
 import { aiService } from '../services/ai/aiService';
 import { SecurityResultCard } from '../components/common/SecurityResultCard';
+import {
+  ExternalProcessingConsent,
+  type ConsentStatus,
+} from '../components/common/ExternalProcessingConsent';
 import { ToolHeader } from '../components/common/ToolHeader';
 import { PhishingInvestigationVisual } from '../components/hud/ToolHudVisuals';
+import { extractPhishingCounters } from '../services/securityEngine/resultAdapters';
+import { redactSensitiveMessageContent } from '../services/ai/privacySanitizer';
 
 const PHISHING_HIGHLIGHT_TERMS =
   /(urgent|immediately|verify your account|suspended|locked|unauthorized|password|otp|pin|bank account|wire transfer|gift card|click here|confirm identity|kindly|fee|parcel|customs|selected for an internship|https?:\/\/[^\s]+)/gi;
@@ -41,8 +47,10 @@ function renderHighlightedMessage(text: string): React.ReactNode {
 
 export const PhishingDetector: React.FC = () => {
   const [messageText, setMessageText] = useState('');
+  const [analyzedText, setAnalyzedText] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<ConsentStatus>('idle');
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [result, setResult] = useState<SecurityAuditResult | null>(null);
   const [aiExplanation, setAiExplanation] = useState<AiExplanationResult | null>(null);
   const [savedRecord, setSavedRecord] = useState<ScanRecord | null>(null);
@@ -57,7 +65,9 @@ export const PhishingDetector: React.FC = () => {
     }
 
     setIsAnalyzing(true);
-    setAiLoading(true);
+    setAnalyzedText(textToAnalyze);
+    setConsentStatus('idle');
+    setConsentError(null);
     setAiExplanation(null);
     setSavedRecord(null);
 
@@ -66,19 +76,39 @@ export const PhishingDetector: React.FC = () => {
     setIsAnalyzing(false);
 
     if (localAudit.overallStatus === 'failed') {
-      setAiLoading(false);
       return;
     }
 
-    const explanation = await aiService.explainPhishingAudit(textToAnalyze, localAudit);
-    setAiExplanation(explanation);
-    setAiLoading(false);
-
-    const saved = await saveAuditResult(localAudit, explanation.summary);
+    const saved = await saveAuditResult(
+      localAudit,
+      `${localAudit.riskLevel} (${localAudit.riskScore}/100)`
+    );
     setSavedRecord(saved);
     setSelectedScanForAi(saved);
 
-    showToast('Message Analyzed', `Assessment: ${localAudit.riskLevel}`, 'success');
+    showToast(
+      'Local Message Audit Complete',
+      `Assessment: ${localAudit.riskLevel}. External AI explanation requires explicit consent.`,
+      'success'
+    );
+  };
+
+  const handleAuthorizeAiExplanation = async () => {
+    if (!result || !analyzedText) return;
+    setConsentStatus('loading');
+    setConsentError(null);
+    try {
+      const explanation = await aiService.explainPhishingAudit(analyzedText, result);
+      setAiExplanation(explanation);
+      setConsentStatus('completed');
+
+      const saved = await saveAuditResult(result, explanation.summary);
+      setSavedRecord(saved);
+      setSelectedScanForAi(saved);
+    } catch (err: unknown) {
+      setConsentStatus('error');
+      setConsentError(err instanceof Error ? err.message : 'Unable to generate ShieldAI explanation.');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -86,10 +116,11 @@ export const PhishingDetector: React.FC = () => {
     void runAnalysis(messageText);
   };
 
-  const raw = useMemo(() => (result?.rawDetails || {}) as Record<string, unknown>, [result]);
-  const extractedUrls = useMemo(
-    () => (Array.isArray(raw.extractedUrls) ? (raw.extractedUrls as string[]) : []),
-    [raw]
+  const counters = useMemo(() => extractPhishingCounters(result), [result]);
+  const extractedUrls = counters.extractedUrls;
+  const redactionPreview = useMemo(
+    () => redactSensitiveMessageContent(analyzedText || messageText),
+    [analyzedText, messageText]
   );
 
   return (
@@ -105,11 +136,11 @@ export const PhishingDetector: React.FC = () => {
       {result && (
         <div className="cs-panel rounded grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#343840]">
           {[
-            { label: 'CREDENTIALS', val: Number(raw.credentialHits ?? 0) },
-            { label: 'URGENCY', val: Number(raw.urgencyHits ?? 0) },
-            { label: 'FINANCIAL', val: Number(raw.financialHits ?? 0) },
-            { label: 'IMPERSONATION', val: Number(raw.impersonationHits ?? 0) },
-            { label: 'LINKS FOUND', val: Number(raw.linkCount ?? 0) },
+            { label: 'CREDENTIALS', val: counters.credentials },
+            { label: 'URGENCY', val: counters.urgency },
+            { label: 'FINANCIAL', val: counters.financial },
+            { label: 'IMPERSONATION', val: counters.impersonation },
+            { label: 'LINKS FOUND', val: counters.linkCount },
           ].map((stat) => (
             <div key={stat.label} className="p-3.5 text-center">
               <span className="font-mono text-[10px] tracking-[0.14em] text-[#747982] block">
@@ -151,7 +182,10 @@ export const PhishingDetector: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setMessageText('');
+                  setAnalyzedText('');
                   setResult(null);
+                  setConsentStatus('idle');
+                  setConsentError(null);
                   setAiExplanation(null);
                   setSavedRecord(null);
                 }}
@@ -162,10 +196,10 @@ export const PhishingDetector: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={isAnalyzing || aiLoading}
+                disabled={isAnalyzing || consentStatus === 'loading'}
                 className="h-10 px-5 bg-[#F2F2F3] hover:bg-white disabled:opacity-60 text-[#101114] text-sm font-semibold rounded transition-colors flex items-center gap-2 cursor-pointer"
               >
-                {isAnalyzing || aiLoading ? (
+                {isAnalyzing || consentStatus === 'loading' ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" /> Analyzing...
                   </>
@@ -238,16 +272,36 @@ export const PhishingDetector: React.FC = () => {
         <div className="lg:col-span-6 space-y-4">
           {result ? (
             <>
+              <ExternalProcessingConsent
+                title="Request ShieldAI Phishing Explanation (Redacted Excerpt)"
+                description="Private emails, SMS messages, and headers remain local unless you explicitly authorize sending a redacted excerpt to Gemini."
+                recipientLabel="ShieldAI / Gemini via Cloud Function"
+                transmittedItems={[
+                  redactionPreview.redactionCount > 0
+                    ? `Automatically masked ${redactionPreview.redactionCount} sensitive items (${redactionPreview.categoriesRedacted.join(', ')})`
+                    : 'No email/phone/OTP patterns matched, excerpt clipped safely',
+                  `Deterministic local score (${result.riskScore}/100) and matched rule titles`,
+                ]}
+                sanitizedPreview={redactionPreview.redactedText}
+                caveatNote="Never share private passwords or OTPs with external services. Deterministic local verdict does not change."
+                status={consentStatus}
+                primaryActionLabel="Ask ShieldAI (Redacted)"
+                requireModalConfirmation={true}
+                errorMessage={consentError}
+                onAuthorize={() => void handleAuthorizeAiExplanation()}
+                onDecline={() => setConsentStatus('declined')}
+              />
+
               <PhishingInvestigationVisual
-                isEml={Boolean(raw.isEmlFormat)}
+                isEml={counters.isEmlFormat}
                 linkCount={extractedUrls.length}
-                isAwareness={Boolean(raw.isAwarenessAdvisory)}
+                isAwareness={counters.isAwarenessAdvisory}
                 findingCount={result.findings.length}
               />
               <SecurityResultCard
                 result={result}
                 aiExplanation={aiExplanation}
-                aiLoading={aiLoading}
+                aiLoading={consentStatus === 'loading'}
                 savedRecord={savedRecord}
               />
             </>

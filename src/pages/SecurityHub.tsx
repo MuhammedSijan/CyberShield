@@ -231,10 +231,10 @@ export const SecurityHub: React.FC = () => {
       <section className="cs-panel rounded p-5 sm:p-6">
         <div className="flex items-center justify-between border-b border-[#343840] pb-3.5 mb-6">
           <span className="font-mono text-xs uppercase tracking-[0.16em] text-[#A3A6AD]">
-            SYS_METRICS // REAL FIRESTORE TELEMETRY
+            SYS_METRICS // LOADED FIRESTORE TELEMETRY (UP TO LATEST 100)
           </span>
           <span className="font-mono text-[11px] text-[#747982]">
-            {historyLoading ? 'SYNCING...' : 'LIVE SYNC'}
+            {historyLoading ? 'SYNCING...' : scans.length >= 100 ? 'WINDOW: LATEST 100' : 'LIVE SYNC'}
           </span>
         </div>
 
