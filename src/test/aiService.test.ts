@@ -158,4 +158,175 @@ describe('AI Service Resilience, Error Classification & Branding Sanitization', 
     expect(res.answer).toContain('ShieldAI is temporarily unavailable. Please try again shortly.');
     expect(res.answer.toLowerCase()).not.toContain('gemini');
   });
+
+  it('anonymizes file metadata and skips Cloud Function call when SHA-256 is missing or invalid', async () => {
+    const baseAudit = {
+      toolId: 'file-analyzer' as const,
+      toolName: 'File Safety Analyzer',
+      inputType: 'file' as const,
+      inputSummary: 'confidential-payroll.pdf',
+      overallStatus: 'clean' as const,
+      riskLevel: 'No obvious risk detected' as const,
+      riskScore: 0,
+      confidence: 80,
+      findings: [],
+      recommendedActions: [],
+      analysisLimitations: [],
+      externalVerificationPerformed: false,
+      externalVerificationStatus: 'Pending',
+      timestamp: new Date().toISOString(),
+    };
+
+    const skipped = await aiService.enrichFileAudit(
+      {
+        name: 'confidential-payroll.pdf',
+        extension: 'pdf',
+        mimeType: 'application/pdf',
+        size: 1024,
+        hash: '',
+      },
+      baseAudit
+    );
+    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(skipped.audit.externalVerificationStatus).toContain('skipped');
+
+    mockInvoke.mockResolvedValueOnce({
+      data: {
+        vtResult: {
+          success: true,
+          status: 'clean',
+          summary: '0 engines flagged this hash.',
+          maliciousCount: 0,
+          suspiciousCount: 0,
+          harmlessCount: 60,
+          undetectedCount: 0,
+          totalEngines: 60,
+        },
+        aiExplanation: {
+          available: true,
+          summary: 'Clean hash',
+          explanation: 'No malicious matches.',
+          recommendations: [],
+          immediateActions: [],
+          source: 'gemini',
+          timestamp: new Date().toISOString(),
+        },
+      },
+    });
+
+    const validHash = 'a'.repeat(64);
+    await aiService.enrichFileAudit(
+      {
+        name: 'my-secret-tax-return.pdf',
+        extension: 'pdf',
+        mimeType: 'application/pdf',
+        size: 2048,
+        hash: validHash,
+      },
+      baseAudit
+    );
+
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+    const payloadSent = mockInvoke.mock.calls[0]?.[0] as { name: string; hash: string };
+    expect(payloadSent.name).toBe('artifact.pdf');
+    expect(payloadSent.name).not.toContain('tax-return');
+    expect(payloadSent.hash).toBe(validHash);
+  });
+
+  it('keeps submitIfNotFound=false by default and supports domainOnly lookup in enrichUrlAudit', async () => {
+    mockInvoke.mockResolvedValueOnce({
+      data: {
+        vtResult: {
+          success: false,
+          status: 'not-found',
+          summary: 'No prior VirusTotal report exists for this URL. Not automatically submitted to protect URL privacy.',
+          maliciousCount: 0,
+          suspiciousCount: 0,
+          harmlessCount: 0,
+          undetectedCount: 0,
+          totalEngines: 0,
+        },
+        aiExplanation: {
+          available: true,
+          summary: 'Lookup completed',
+          explanation: 'Host-only check complete.',
+          recommendations: [],
+          immediateActions: [],
+          source: 'gemini',
+          timestamp: new Date().toISOString(),
+        },
+      },
+    });
+
+    const baseAudit = {
+      toolId: 'url-analyzer' as const,
+      toolName: 'URL Safety Analyzer',
+      inputType: 'url' as const,
+      inputSummary: 'https://portal.example.org/reset?token=secret999#frag',
+      overallStatus: 'clean' as const,
+      riskLevel: 'No obvious risk detected' as const,
+      riskScore: 0,
+      confidence: 80,
+      findings: [],
+      recommendedActions: [],
+      analysisLimitations: [],
+      externalVerificationPerformed: false,
+      externalVerificationStatus: 'Pending',
+      timestamp: new Date().toISOString(),
+    };
+
+    const res = await aiService.enrichUrlAudit(
+      'https://alice:pw@portal.example.org/reset?token=secret999#frag',
+      baseAudit,
+      { domainOnly: true }
+    );
+
+    const payload = mockInvoke.mock.calls[0]?.[0] as { url: string; submitIfNotFound: boolean };
+    expect(payload.url).toBe('https://portal.example.org/');
+    expect(payload.submitIfNotFound).toBe(false);
+    expect(res.audit.externalVerificationStatus).toContain('Host/domain lookup only');
+  });
+
+  it('redacts emails, phones, and OTP codes before sending phishing excerpts to Cloud Functions', async () => {
+    mockInvoke.mockResolvedValueOnce({
+      data: {
+        aiExplanation: {
+          available: true,
+          summary: 'Phishing cues detected.',
+          explanation: 'Urgency and credential lure detected.',
+          recommendations: [],
+          immediateActions: [],
+          source: 'gemini',
+          timestamp: new Date().toISOString(),
+        },
+      },
+    });
+
+    await aiService.explainPhishingAudit(
+      'Hi jane@example.com, call +1-555-234-5678 and verify OTP 994411 at https://evil.tld/auth?token=tok123',
+      {
+        toolId: 'phishing-detector' as const,
+        toolName: 'Phishing & Scam Detector',
+        inputType: 'message' as const,
+        inputSummary: 'msg',
+        overallStatus: 'suspicious',
+        riskLevel: 'Suspicious',
+        riskScore: 60,
+        confidence: 80,
+        findings: [],
+        recommendedActions: [],
+        analysisLimitations: [],
+        externalVerificationPerformed: false,
+        externalVerificationStatus: 'Local',
+        timestamp: new Date().toISOString(),
+      }
+    );
+
+    const payload = mockInvoke.mock.calls[0]?.[0] as { text: string };
+    expect(payload.text).not.toContain('jane@example.com');
+    expect(payload.text).not.toContain('994411');
+    expect(payload.text).not.toContain('tok123');
+    expect(payload.text).toContain('[REDACTED_EMAIL]');
+    expect(payload.text).toContain('[REDACTED_CODE]');
+  });
 });

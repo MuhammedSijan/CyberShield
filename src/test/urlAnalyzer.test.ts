@@ -105,10 +105,16 @@ describe('URL Safety Analyzer Engine', () => {
   });
 
   it('sanitizes embedded credentials and sensitive query tokens before external lookup', () => {
-    const sanitized = sanitizeUrlForExternalLookup('https://user:secretpass@api.example.com/auth?token=abc123&page=1');
+    const sanitized = sanitizeUrlForExternalLookup(
+      'https://user:secretpass@api.example.com/reset-password/supersecrettoken123?token=abc123&sig=xyz987&page=1#access_token=oauth999'
+    );
     expect(sanitized).not.toContain('secretpass');
     expect(sanitized).not.toContain('abc123');
+    expect(sanitized).not.toContain('xyz987');
+    expect(sanitized).not.toContain('supersecrettoken123');
+    expect(sanitized).not.toContain('oauth999');
     expect(sanitized).toContain('token=REDACTED');
+    expect(sanitized).toContain('sig=REDACTED');
     expect(sanitized).toContain('page=1');
   });
 });

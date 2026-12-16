@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
-import { analyzeFileSafety } from '../services/securityEngine/fileAnalyzer';
+import { analyzeFileSafety, MAX_FILE_BYTES } from '../services/securityEngine/fileAnalyzer';
+import { extractFileMetadata } from '../services/securityEngine/resultAdapters';
 
 describe('File and PDF Safety Analyzer Engine', () => {
   it('correctly assesses a clean standard PDF without active macros/scripts', async () => {
@@ -132,5 +133,25 @@ describe('File and PDF Safety Analyzer Engine', () => {
 
     const result = await analyzeFileSafety(encZip);
     expect(result.findings.some((f) => f.ruleId === 'file.archive.encrypted_entries')).toBe(true);
+  });
+
+  it('rejects files exceeding 100 MB cleanly before attempting ArrayBuffer hashing and extracts metadata accurately', async () => {
+    const pdfContent = '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF';
+    const benignPdf = new File([pdfContent], 'report.pdf', { type: 'application/pdf' });
+    const audit = await analyzeFileSafety(benignPdf);
+    const view = extractFileMetadata(audit);
+    expect(view.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(view.extension).toBe('pdf');
+    expect(view.magicFormat).toContain('PDF');
+
+    const fakeOversizedFile = {
+      name: 'huge.iso',
+      size: MAX_FILE_BYTES + 1,
+      type: 'application/octet-stream',
+      arrayBuffer: async () => new ArrayBuffer(0),
+    } as unknown as File;
+    const oversizedAudit = await analyzeFileSafety(fakeOversizedFile);
+    expect(oversizedAudit.overallStatus).toBe('failed');
+    expect(oversizedAudit.riskLevel).toBe('Analysis failed');
   });
 });

@@ -39,6 +39,7 @@ vi.mock('../hooks/useToast', () => ({
 }));
 
 import { Navbar } from '../components/common/Navbar';
+import { Footer } from '../components/common/Footer';
 import { LandingAccountMenu } from '../components/common/LandingAccountMenu';
 import { MainLayout } from '../layouts/MainLayout';
 
@@ -112,6 +113,14 @@ describe('CyberShield Navigation & Account Menu Markup', () => {
 
     expect(html).not.toContain('LOCAL-FIRST // GEMINI ASSIST');
     expect(html).toContain('API Key &amp; Secret Detector');
+
+    const footerHtml = renderToStaticMarkup(
+      <MemoryRouter>
+        <Footer />
+      </MemoryRouter>
+    );
+    expect(footerHtml).toContain('Home');
+    expect(footerHtml).not.toContain('Public Overview');
 
     vi.unstubAllGlobals();
   });
