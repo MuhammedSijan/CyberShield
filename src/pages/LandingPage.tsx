@@ -35,7 +35,9 @@ export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
   const appReducedMotion =
-    typeof window !== 'undefined' && localStorage.getItem('cfg_motion') === 'true';
+    typeof window !== 'undefined' &&
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem('cfg_motion') === 'true';
   const effectiveReducedMotion = Boolean(prefersReducedMotion || appReducedMotion);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -316,7 +318,7 @@ export const LandingPage: React.FC = () => {
         {/* HERO SECTION — PLANETARY HORIZON + ORBITAL CENTERPIECE */}
         <section
           id="hero"
-          className="relative min-h-[calc(100vh-4rem)] flex flex-col justify-between pt-14 sm:pt-20 pb-12 border-b border-[#343840] overflow-hidden"
+          className="scroll-mt-20 relative min-h-[calc(100vh-4rem)] flex flex-col justify-between pt-14 sm:pt-20 pb-12 border-b border-[#343840] overflow-hidden"
         >
           <StarfieldLayer className="absolute inset-0 opacity-85" />
 
@@ -326,19 +328,14 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-7">
-            {/* Orbital Emblem + Telemetry Tag */}
+            {/* Orbital Emblem */}
             <motion.div
               initial={effectiveReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, ease: 'easeOut' }}
-              className="flex flex-col items-center gap-4"
+              className="flex flex-col items-center"
             >
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded border border-[#343840] bg-[#17191D]/90 font-mono text-[11px] uppercase tracking-[0.2em] text-[#A3A6AD]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#A8A0C8]" />
-                <span>SYS // CYBERSHIELD SECURITY PLATFORM</span>
-              </div>
-
-              <div className="relative flex items-center justify-center my-2">
+              <div className="relative flex items-center justify-center my-1">
                 {!effectiveReducedMotion && (
                   <motion.div
                     animate={{ rotate: -360 }}
@@ -370,7 +367,7 @@ export const LandingPage: React.FC = () => {
                   href="#capabilities"
                   className="h-11 px-6 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-sm font-semibold transition-colors inline-flex items-center gap-2"
                 >
-                  <span>Explore Cyber Shield</span>
+                  <span>Explore CyberShield</span>
                   <ArrowRight className="h-4 w-4" />
                 </a>
 
@@ -390,7 +387,7 @@ export const LandingPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
               {[
                 { label: 'ENGINE // 01', value: 'Deterministic Parsing & Local Rules' },
-                { label: 'REPUTATION // 02', value: 'VirusTotal URL & Hash Telemetry' },
+                { label: 'REPUTATION // 02', value: 'Multi-Provider URL & Hash Feeds' },
                 { label: 'ASSIST // 03', value: 'Optional AI Explanation Layer' },
               ].map((m) => (
                 <div
@@ -407,8 +404,8 @@ export const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* SECTION A: ABOUT CYBER SHIELD — INTEGRATED ATMOSPHERIC ORBITAL ENVIRONMENT */}
-        <section id="about" className="relative overflow-hidden py-20 sm:py-28">
+        {/* SECTION A: ABOUT CYBERSHIELD — INTEGRATED ATMOSPHERIC ORBITAL ENVIRONMENT */}
+        <section id="about" className="scroll-mt-20 relative overflow-hidden py-20 sm:py-28">
           {/* Desktop Integrated Full-Bleed Orbital Illustration (No Rectangular Container) */}
           <div
             className="hidden lg:block absolute inset-y-0 right-0 w-[68%] pointer-events-none select-none z-0"
@@ -442,7 +439,7 @@ export const LandingPage: React.FC = () => {
                 Structured Security Analysis Over Blind Trust
               </h2>
               <p className="text-sm sm:text-base text-[#A3A6AD] leading-relaxed">
-                Everyday users and developers routinely confront unfamiliar links, coercive emails, QR codes, attachments, passwords, and leaked API secrets. Cyber Shield brings inspection tools into one coherent operations environment where every verdict is backed by traceable evidence.
+                Everyday users and developers routinely confront unfamiliar links, coercive emails, QR codes, attachments, passwords, and leaked API secrets. CyberShield brings deterministic tools into one coherent operations environment—correlating local inspection with optional VirusTotal, Safe Browsing, Abuse.ch, RDAP, DNS-over-HTTPS, and Pwned Passwords telemetry.
               </p>
 
               <div className="space-y-3 pt-2 border-t border-[#343840]/85">
@@ -450,17 +447,17 @@ export const LandingPage: React.FC = () => {
                   {
                     code: 'A1',
                     title: 'Evidence-Traceable Signals',
-                    text: 'Shows the exact hostname, phrase pattern, binary mismatch, or engine count behind every risk score.',
+                    text: 'Shows the exact hostname, phrase pattern, binary mismatch, or external threat source behind every verdict.',
                   },
                   {
                     code: 'A2',
-                    title: 'Strict Credential Isolation',
-                    text: 'Passwords and API secrets stay inside local browser memory and are never transmitted to AI or saved raw.',
+                    title: 'Strict Credential & Secret Isolation',
+                    text: 'Submitted passwords and scanned config files remain in browser memory; provider API keys stay isolated inside backend secret storage.',
                   },
                   {
                     code: 'A3',
                     title: 'Honest Scope & Limitations',
-                    text: 'Unavailable external checks or unknown files never fabricate clean or safe verdicts.',
+                    text: 'Unconfigured or unavailable providers and unknown artifacts never fabricate clean or safe verdicts.',
                   },
                 ].map((item) => (
                   <div key={item.code} className="flex items-start gap-3">
@@ -477,14 +474,14 @@ export const LandingPage: React.FC = () => {
             </motion.div>
 
             {/* Mobile/Tablet Atmospheric Illustration without Card Borders */}
-            <div className="lg:hidden mt-10 h-56 sm:h-72 -mx-4 sm:-mx-6 pointer-events-none select-none overflow-hidden">
-              <OrbitalReconVisual reducedMotion={effectiveReducedMotion} />
+            <div className="lg:hidden mt-10 h-60 sm:h-72 -mx-4 sm:-mx-6 pointer-events-none select-none overflow-hidden">
+              <OrbitalReconVisual reducedMotion={effectiveReducedMotion} fitMode="meet" />
             </div>
           </div>
         </section>
 
         {/* SECTION B: SECURITY CAPABILITIES SCHEMATIC (REFERENCE IMAGE 3 HUD LAYOUT) */}
-        <section id="capabilities" className="border-y border-[#343840] bg-[#17191D]/60 cs-tech-grid py-20 sm:py-28 overflow-x-clip">
+        <section id="capabilities" className="scroll-mt-20 border-y border-[#343840] bg-[#17191D]/60 cs-tech-grid py-20 sm:py-28 overflow-x-clip">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div className="max-w-2xl space-y-2.5 text-left">
               <span className="font-mono text-xs uppercase tracking-[0.2em] text-[#A8A0C8]">
@@ -581,7 +578,7 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* SECTION C: HOW IT WORKS (5-STAGE PIPELINE + SEPARATE AI LAYER) */}
-        <section id="how-it-works" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28 space-y-12">
+        <section id="how-it-works" className="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28 space-y-12">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 text-left">
             <div className="space-y-2.5 max-w-2xl">
               <span className="font-mono text-xs uppercase tracking-[0.2em] text-[#A8A0C8]">
@@ -604,7 +601,7 @@ export const LandingPage: React.FC = () => {
               {workflowStages.map((stage, idx) => (
                 <motion.div
                   key={stage.step}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                  initial={effectiveReducedMotion ? false : { opacity: 0, y: 12 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.35, delay: idx * 0.06 }}
@@ -651,7 +648,7 @@ export const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* SECTION D: WHY CYBER SHIELD */}
+        {/* SECTION D: WHY CYBERSHIELD */}
         <section className="border-t border-[#343840] bg-[#17191D]/45 py-20 sm:py-24">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <div className="space-y-2 text-left max-w-2xl">
@@ -659,7 +656,7 @@ export const LandingPage: React.FC = () => {
                 04 // DESIGN &amp; ENGINEERING PRINCIPLES
               </span>
               <h2 className="font-display text-3xl font-bold text-[#F2F2F3] tracking-tight">
-                Why Cyber Shield
+                Why CyberShield
               </h2>
             </div>
 

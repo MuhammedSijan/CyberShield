@@ -90,12 +90,12 @@ describe('Standalone Splash Screen Separation & Lifecycle', () => {
     expect(splashHtml).not.toContain('planetRimGlow');
     expect(splashHtml).not.toContain('planetBody');
     expect(splashHtml).not.toContain('See Beyond the Threat.');
-    expect(splashHtml).not.toContain('Explore Cyber Shield');
+    expect(splashHtml).not.toContain('Explore CyberShield');
     expect(splashHtml).not.toContain('Security Hub');
     expect(splashHtml).not.toContain('100%');
   });
 
-  it('preserves moon-surface hero on LandingPage cleanly separated from the splash screen', () => {
+  it('preserves moon-surface hero on LandingPage without hero system label and restores connected About satellite', () => {
     const landingHtml = renderToStaticMarkup(
       <MemoryRouter initialEntries={['/']}>
         <LandingPage />
@@ -103,10 +103,13 @@ describe('Standalone Splash Screen Separation & Lifecycle', () => {
     );
 
     expect(landingHtml).not.toContain('data-testid="cybershield-splash"');
+    expect(landingHtml).not.toContain('SYS // CYBERSHIELD SECURITY PLATFORM');
+    expect(landingHtml).toContain('data-testid="orbital-satellite-group"');
+    expect(landingHtml).toContain('satelliteSweepBeam');
     expect(landingHtml).toContain('planetRimGlow');
     expect(landingHtml).toContain('planetBody');
     expect(landingHtml).toContain('See Beyond the Threat.');
-    expect(landingHtml).toContain('Explore Cyber Shield');
+    expect(landingHtml).toContain('Explore CyberShield');
     expect(landingHtml).toContain('Open Security Hub');
   });
 });

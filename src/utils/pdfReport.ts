@@ -65,7 +65,7 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
     @page { size: A4; margin: 14mm; }
     body {
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #202A24;
+      color: #101114;
       background: #FFFFFF;
       margin: 0;
       padding: 0;
@@ -76,13 +76,13 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      border-bottom: 2px solid #477B60;
+      border-bottom: 2px solid #343840;
       padding-bottom: 12px;
       margin-bottom: 18px;
     }
-    .brand { font-family: "Manrope", "Inter", sans-serif; font-size: 19pt; font-weight: 800; color: #202A24; }
-    .brand span { color: #477B60; }
-    .meta { font-size: 9pt; color: #68736C; margin-top: 2px; }
+    .brand { font-family: "Manrope", "Inter", sans-serif; font-size: 19pt; font-weight: 800; color: #101114; }
+    .brand span { color: #5C548A; }
+    .meta { font-size: 9pt; color: #525866; margin-top: 2px; }
     .summary-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -90,12 +90,12 @@ export const generatePDFReport = (scans: ScanRecord[], user: User | null) => {
       margin-bottom: 20px;
     }
     .summary-card {
-      border: 1px solid #E3E9E3;
-      border-radius: 10px;
+      border: 1px solid #D6D9DF;
+      border-radius: 6px;
       padding: 10px;
-      background: #F8FAF8;
+      background: #F6F7F9;
     }
-    .summary-card .label { font-size: 7.5pt; text-transform: uppercase; color: #68736C; font-weight: 700; }
+    .summary-card .label { font-size: 7.5pt; text-transform: uppercase; color: #525866; font-weight: 700; }
     .summary-card .value { font-size: 15pt; font-weight: 800; margin-top: 2px; }
     .section-title {
       font-size: 11pt;

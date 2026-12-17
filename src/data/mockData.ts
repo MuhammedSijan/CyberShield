@@ -12,21 +12,6 @@ export interface PhishingMockSample {
   };
 }
 
-export interface UrlMockSample {
-  url: string;
-  evaluation: {
-    riskScore: number;
-    riskLevel: 'Safe' | 'Suspicious' | 'Danger';
-    hasHttps: boolean;
-    domainLength: number;
-    suspiciousKeywords: string[];
-    isIpAddress: boolean;
-    typosquattingDetected: boolean;
-    subdomainCount: number;
-    explanation: string;
-  };
-}
-
 export const phishingSamples: PhishingMockSample[] = [
   {
     id: 'p1',
@@ -113,76 +98,3 @@ export const phishingSamples: PhishingMockSample[] = [
     }
   }
 ];
-
-export const urlSamples: Record<string, UrlMockSample> = {
-  'google.com': {
-    url: 'google.com',
-    evaluation: {
-      riskScore: 0,
-      riskLevel: 'Safe',
-      hasHttps: true,
-      domainLength: 10,
-      suspiciousKeywords: [],
-      isIpAddress: false,
-      typosquattingDetected: false,
-      subdomainCount: 1,
-      explanation: "This is a well-established, highly verified domain. Fully encrypted and authenticated."
-    }
-  },
-  'http://secure-paypal-login-update.com': {
-    url: 'http://secure-paypal-login-update.com',
-    evaluation: {
-      riskScore: 89,
-      riskLevel: 'Danger',
-      hasHttps: false,
-      domainLength: 32,
-      suspiciousKeywords: ['paypal', 'login', 'secure', 'update'],
-      isIpAddress: false,
-      typosquattingDetected: true,
-      subdomainCount: 0,
-      explanation: "This domain contains multiple high-risk brand names ('paypal') and security action terms. It does not use secure HTTPS encryption, representing a critical security threat."
-    }
-  },
-  'https://g00gle-security-alert.net/auth': {
-    url: 'https://g00gle-security-alert.net/auth',
-    evaluation: {
-      riskScore: 94,
-      riskLevel: 'Danger',
-      hasHttps: true,
-      domainLength: 30,
-      suspiciousKeywords: ['security', 'alert', 'auth'],
-      isIpAddress: false,
-      typosquattingDetected: true,
-      subdomainCount: 0,
-      explanation: "Typosquatting detected (g00gle instead of google). Attackers replace letters with numbers (e.g. '0' for 'o') to trick eyes. The domain redirects to an unauthorized server despite having an HTTPS certificate."
-    }
-  },
-  'http://192.168.1.154/login.php': {
-    url: 'http://192.168.1.154/login.php',
-    evaluation: {
-      riskScore: 75,
-      riskLevel: 'Suspicious',
-      hasHttps: false,
-      domainLength: 13,
-      suspiciousKeywords: ['login'],
-      isIpAddress: true,
-      typosquattingDetected: false,
-      subdomainCount: 0,
-      explanation: "IP addresses are highly suspicious for public websites, as legitimate companies use DNS domains. This suggests a local phishing page or raw router exploit."
-    }
-  },
-  'https://mail.sub.dev.support.microsoft.updates-security-system.com/status': {
-    url: 'https://mail.sub.dev.support.microsoft.updates-security-system.com/status',
-    evaluation: {
-      riskScore: 85,
-      riskLevel: 'Danger',
-      hasHttps: true,
-      domainLength: 72,
-      suspiciousKeywords: ['support', 'microsoft', 'updates', 'security', 'system'],
-      isIpAddress: false,
-      typosquattingDetected: true,
-      subdomainCount: 6,
-      explanation: "Extremely long domain with too many subdomains (6) designed to confuse users. The root domain is actually 'updates-security-system.com', NOT 'microsoft.com'. This is a subdomain spoofing technique."
-    }
-  }
-};

@@ -37,9 +37,9 @@ export const Settings: React.FC = () => {
 
   const prefs = user?.preferences || {
     theme: 'dark' as const,
-    reducedMotion: localStorage.getItem('cfg_motion') === 'true',
-    rememberLogin: localStorage.getItem('cfg_remember_login') !== 'false',
-    saveHistory: localStorage.getItem('cfg_save_history') !== 'false',
+    reducedMotion: typeof localStorage !== 'undefined' && localStorage.getItem('cfg_motion') === 'true',
+    rememberLogin: typeof localStorage === 'undefined' || localStorage.getItem('cfg_remember_login') !== 'false',
+    saveHistory: typeof localStorage === 'undefined' || localStorage.getItem('cfg_save_history') !== 'false',
   };
 
   const handlePrefChange = async (updates: Partial<UserPreferences>, feedback?: string) => {

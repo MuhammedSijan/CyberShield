@@ -184,9 +184,14 @@ export const PlanetaryHorizonVisual: React.FC<{ className?: string }> = ({ class
  * section background with a diagonal satellite light beam, comic-inspired hatch strata,
  * and smooth radial/edge fading into #101114.
  */
-export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: boolean }> = ({
+export const OrbitalReconVisual: React.FC<{
+  className?: string;
+  reducedMotion?: boolean;
+  fitMode?: 'slice' | 'meet';
+}> = ({
   className = '',
   reducedMotion = false,
+  fitMode = 'slice',
 }) => {
   const prefersReduced = useReducedMotion() || reducedMotion;
 
@@ -196,18 +201,18 @@ export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: 
       aria-hidden="true"
       style={{
         WebkitMaskImage:
-          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.6) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.92) 92%, rgba(0,0,0,0) 100%)',
+          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.96) 94%, rgba(0,0,0,0) 100%)',
         maskImage:
-          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.6) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.92) 92%, rgba(0,0,0,0) 100%)',
+          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.96) 94%, rgba(0,0,0,0) 100%)',
       }}
     >
       <StarfieldLayer className="absolute inset-0 opacity-70" />
 
       <svg
-        viewBox="0 0 1120 560"
+        viewBox={fitMode === 'meet' ? '260 55 720 460' : '0 0 1120 560'}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        preserveAspectRatio="xMidYMid slice"
+        preserveAspectRatio={fitMode === 'meet' ? 'xMidYMid meet' : 'xMidYMid slice'}
         className="relative z-10 w-full h-full block"
       >
         <defs>
@@ -216,10 +221,10 @@ export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: 
             <line x1="0" y1="0" x2="0" y2="8" stroke="#A3A6AD" strokeOpacity="0.1" strokeWidth="1" />
           </pattern>
 
-          {/* Subtle diagonal satellite beam extending toward planetary curvature and behind text */}
-          <linearGradient id="satelliteSweepBeam" x1="895" y1="108" x2="290" y2="455" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#A8A0C8" stopOpacity="0.28" />
-            <stop offset="35%" stopColor="#A8A0C8" stopOpacity="0.14" />
+          {/* Subtle diagonal satellite beam locked to spacecraft dish origin (0,14) */}
+          <linearGradient id="satelliteSweepBeam" x1="0" y1="14" x2="-520" y2="335" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#A8A0C8" stopOpacity="0.34" />
+            <stop offset="35%" stopColor="#A8A0C8" stopOpacity="0.16" />
             <stop offset="72%" stopColor="#8B9DB4" stopOpacity="0.06" />
             <stop offset="100%" stopColor="#101114" stopOpacity="0" />
           </linearGradient>
@@ -235,7 +240,7 @@ export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: 
             <stop offset="100%" stopColor="#16181E" />
           </linearGradient>
 
-          <linearGradient id="reconEdgeFadeTop" x1="0" y1="0" x2="0" y2="140" gradientUnits="userSpaceOnUse">
+          <linearGradient id="reconEdgeFadeTop" x1="0" y1="0" x2="0" y2="76" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#101114" stopOpacity="1" />
             <stop offset="100%" stopColor="#101114" stopOpacity="0" />
           </linearGradient>
@@ -245,14 +250,6 @@ export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: 
             <stop offset="100%" stopColor="#101114" stopOpacity="1" />
           </linearGradient>
         </defs>
-
-        {/* Wide Subtle Diagonal Satellite Beam extending down-left toward surface & text backdrop */}
-        <motion.polygon
-          points="890,112 245,425 460,515 904,126"
-          fill="url(#satelliteSweepBeam)"
-          animate={prefersReduced ? undefined : { opacity: [0.75, 1, 0.75] }}
-          transition={{ duration: 7.5, repeat: Infinity, ease: 'easeInOut' }}
-        />
 
         {/* Stylized Orbital Arc Trajectories */}
         <path d="M60 220 Q 590 68 1090 218" stroke="#343840" strokeWidth="1" />
@@ -302,27 +299,58 @@ export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: 
         />
         <circle cx="795" cy="438" r="2.8" fill="#F2F2F3" />
 
-        {/* Stylized Vector Satellite Silhouette (Predominantly Upper Right) */}
-        <motion.g
-          transform="translate(868, 86) rotate(-18)"
-          animate={prefersReduced ? undefined : { y: [0, -5, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-        >
-          {/* Solar wing panels with crisp comic-inspired divider lines */}
-          <rect x="-24" y="10" width="32" height="11" rx="1" fill="#1D2025" stroke="#8B9DB4" strokeWidth="1.1" />
-          <line x1="-14" y1="10" x2="-14" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
-          <line x1="-4" y1="10" x2="-4" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
+        {/* Restored Orbital Reconnaissance Satellite + Co-Moving Connected Scanning Beam */}
+        <g transform="translate(835, 128)" data-testid="orbital-satellite-group">
+          <motion.g
+            animate={prefersReduced ? undefined : { y: [0, -5, 0] }}
+            transition={{ duration: 7.5, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            {/* Diagonal Scanning Beam anchored strictly at dish emitter tip (0, 18) */}
+            <motion.polygon
+              points="-4,16 -565,318 -365,404 6,19"
+              fill="url(#satelliteSweepBeam)"
+              animate={prefersReduced ? undefined : { opacity: [0.78, 1, 0.78] }}
+              transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+            />
 
-          <rect x="38" y="10" width="32" height="11" rx="1" fill="#1D2025" stroke="#8B9DB4" strokeWidth="1.1" />
-          <line x1="48" y1="10" x2="48" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
-          <line x1="58" y1="10" x2="58" y2="21" stroke="#8B9DB4" strokeOpacity="0.55" strokeWidth="0.8" />
+            {/* Tilted Spacecraft Assembly centered over (0, 0) */}
+            <g transform="rotate(-18)">
+              {/* Connecting Solar Array Struts */}
+              <line x1="-22" y1="0" x2="22" y2="0" stroke="#A3A6AD" strokeWidth="1.6" />
 
-          {/* Main bus & directional scanner dish */}
-          <rect x="12" y="6" width="22" height="19" rx="1.5" fill="#F2F2F3" stroke="#101114" strokeWidth="1.2" />
-          <rect x="16" y="10" width="14" height="5" fill="#101114" />
-          <path d="M16 25 L23 33 L30 25" stroke="#A8A0C8" strokeWidth="1.4" fill="#24272D" />
-          <circle cx="23" cy="34" r="2.2" fill="#A8A0C8" />
-        </motion.g>
+              {/* Port Solar Wing Panel */}
+              <g>
+                <rect x="-56" y="-8" width="38" height="16" rx="1.5" fill="#1D2025" stroke="#B8BCC4" strokeWidth="1.2" />
+                <line x1="-47" y1="-8" x2="-47" y2="8" stroke="#8B9DB4" strokeOpacity="0.65" strokeWidth="0.9" />
+                <line x1="-38" y1="-8" x2="-38" y2="8" stroke="#8B9DB4" strokeOpacity="0.65" strokeWidth="0.9" />
+                <line x1="-29" y1="-8" x2="-29" y2="8" stroke="#8B9DB4" strokeOpacity="0.65" strokeWidth="0.9" />
+                <line x1="-56" y1="0" x2="-18" y2="0" stroke="#8B9DB4" strokeOpacity="0.45" strokeWidth="0.8" />
+              </g>
+
+              {/* Starboard Solar Wing Panel */}
+              <g>
+                <rect x="18" y="-8" width="38" height="16" rx="1.5" fill="#1D2025" stroke="#B8BCC4" strokeWidth="1.2" />
+                <line x1="27" y1="-8" x2="27" y2="8" stroke="#8B9DB4" strokeOpacity="0.65" strokeWidth="0.9" />
+                <line x1="36" y1="-8" x2="36" y2="8" stroke="#8B9DB4" strokeOpacity="0.65" strokeWidth="0.9" />
+                <line x1="45" y1="-8" x2="45" y2="8" stroke="#8B9DB4" strokeOpacity="0.65" strokeWidth="0.9" />
+                <line x1="18" y1="0" x2="56" y2="0" stroke="#8B9DB4" strokeOpacity="0.45" strokeWidth="0.8" />
+              </g>
+
+              {/* Central Spacecraft Bus */}
+              <rect x="-14" y="-11" width="28" height="22" rx="2" fill="#E4E6EB" stroke="#101114" strokeWidth="1.3" />
+              <rect x="-9" y="-6" width="18" height="6" rx="1" fill="#17191D" />
+              <rect x="-9" y="3" width="18" height="3" fill="#8B9DB4" fillOpacity="0.6" />
+              {/* Antenna mast */}
+              <line x1="0" y1="-11" x2="0" y2="-19" stroke="#B8BCC4" strokeWidth="1.2" />
+              <circle cx="0" cy="-20" r="1.8" fill="#A8A0C8" />
+
+              {/* Observation Module + Parabolic Scanner Dish */}
+              <path d="M-8 11 L0 19 L8 11 Z" fill="#24272D" stroke="#A8A0C8" strokeWidth="1.3" />
+              <circle cx="0" cy="19" r="3" fill="#A8A0C8" />
+              <circle cx="0" cy="19" r="1.4" fill="#F2F2F3" />
+            </g>
+          </motion.g>
+        </g>
 
         {/* Connected Waypoint Telemetry Trace */}
         <line x1="460" y1="418" x2="588" y2="290" stroke="#747982" strokeWidth="0.9" strokeDasharray="2 4" />
@@ -355,11 +383,11 @@ export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: 
         {/* Node 3: Reputation */}
         <g transform="translate(695, 236)">
           <circle cx="0" cy="0" r="5" fill="#1D2025" stroke="#8B9DB4" strokeWidth="1.4" />
-          <text x="-38" y="-18" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
-            03 // VIRUSTOTAL
+          <text x="-46" y="-18" fill="#F2F2F3" fontSize="10" fontFamily="IBM Plex Mono, monospace" fontWeight="500">
+            03 // THREAT INTEL
           </text>
-          <text x="-38" y="-5" fill="#8B9DB4" fontSize="9" fontFamily="IBM Plex Mono, monospace">
-            REPUTATION CHECK
+          <text x="-46" y="-5" fill="#8B9DB4" fontSize="9" fontFamily="IBM Plex Mono, monospace">
+            MULTI-PROVIDER CHECK
           </text>
         </g>
 
@@ -375,8 +403,8 @@ export const OrbitalReconVisual: React.FC<{ className?: string; reducedMotion?: 
           </text>
         </g>
 
-        {/* Soft Top & Bottom Boundary Fades into #101114 */}
-        <rect x="0" y="0" width="1120" height="140" fill="url(#reconEdgeFadeTop)" />
+        {/* Soft Top & Bottom Boundary Fades into #101114 (kept shallow above satellite) */}
+        <rect x="0" y="0" width="1120" height="76" fill="url(#reconEdgeFadeTop)" />
         <rect x="0" y="430" width="1120" height="130" fill="url(#reconEdgeFadeBottom)" />
       </svg>
     </div>
