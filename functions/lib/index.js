@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.shieldAssistantProxy = exports.securityAdvisoryProxy = exports.explainPasswordProxy = exports.analyzeQrProxy = exports.analyzeFileProxy = exports.analyzePhishingProxy = exports.analyzeUrlProxy = void 0;
+exports.analyzeUnifiedThreatProxy = exports.getProviderStatusProxy = exports.shieldAssistantProxy = exports.securityAdvisoryProxy = exports.explainPasswordProxy = exports.analyzeQrProxy = exports.analyzeFileProxy = exports.analyzePhishingProxy = exports.analyzeUrlProxy = void 0;
 var url_1 = require("./url");
 Object.defineProperty(exports, "analyzeUrlProxy", { enumerable: true, get: function () { return url_1.analyzeUrlProxy; } });
 var phishing_1 = require("./phishing");
@@ -15,4 +15,8 @@ var advisory_1 = require("./advisory");
 Object.defineProperty(exports, "securityAdvisoryProxy", { enumerable: true, get: function () { return advisory_1.securityAdvisoryProxy; } });
 var assistant_1 = require("./assistant");
 Object.defineProperty(exports, "shieldAssistantProxy", { enumerable: true, get: function () { return assistant_1.shieldAssistantProxy; } });
+var providerStatus_1 = require("./providerStatus");
+Object.defineProperty(exports, "getProviderStatusProxy", { enumerable: true, get: function () { return providerStatus_1.getProviderStatusProxy; } });
+var unified_1 = require("./unified");
+Object.defineProperty(exports, "analyzeUnifiedThreatProxy", { enumerable: true, get: function () { return unified_1.analyzeUnifiedThreatProxy; } });
 //# sourceMappingURL=index.js.map

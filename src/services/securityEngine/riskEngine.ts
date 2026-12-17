@@ -1,3 +1,4 @@
+import type { NormalizedThreatSignal } from '../ai/aiTypes';
 import type {
   CheckCoverage,
   ExternalVerificationInfo,
@@ -5,6 +6,7 @@ import type {
   RiskLevel,
   SecurityAuditResult,
   SecurityFinding,
+  UnifiedVerdictLabel,
 } from './types';
 
 export const SEVERITY_WEIGHTS: Record<FindingSeverity, number> = {
@@ -311,6 +313,213 @@ export function mergeExternalVerification(
     externalVerificationPerformed: vtInfo.status === 'completed' || vtInfo.status === 'not-found',
     externalVerificationStatus: vtInfo.summary,
     externalVerification: vtInfo,
+    rawDetails: {
+      ...(baseResult.rawDetails || {}),
+      scoreBreakdown: assessed.scoreBreakdown,
+    },
+  };
+}
+
+export function deriveUnifiedVerdict(
+  riskLevel: RiskLevel,
+  overallStatus: SecurityAuditResult['overallStatus'],
+  hasProviderThreat: boolean,
+  hasConflictingEvidence: boolean
+): UnifiedVerdictLabel {
+  if (hasProviderThreat || riskLevel === 'Confirmed malicious') {
+    return 'Known threat detected';
+  }
+  if (
+    riskLevel === 'High risk' ||
+    riskLevel === 'Suspicious' ||
+    overallStatus === 'malicious' ||
+    overallStatus === 'suspicious' ||
+    hasConflictingEvidence
+  ) {
+    return 'Suspicious indicators detected';
+  }
+  if (riskLevel === 'Inconclusive' || riskLevel === 'Analysis failed' || overallStatus === 'inconclusive' || overallStatus === 'failed') {
+    return 'Inconclusive analysis';
+  }
+  return 'No known threat detected';
+}
+
+/**
+ * Normalizes and merges multi-provider threat intelligence signals into a SecurityAuditResult.
+ * Avoids double-counting overlapping abuse.ch feeds, distinguishes unavailable/not-configured
+ * states from clean results, and flags conflicting intelligence explicitly.
+ */
+export function mergeProviderSignals(
+  baseResult: SecurityAuditResult,
+  signals: NormalizedThreatSignal[]
+): SecurityAuditResult {
+  if (!signals || signals.length === 0) {
+    return {
+      ...baseResult,
+      unifiedVerdict:
+        baseResult.unifiedVerdict ||
+        deriveUnifiedVerdict(baseResult.riskLevel, baseResult.overallStatus, false, false),
+    };
+  }
+
+  const updatedFindings = [...baseResult.findings];
+  const updatedLimitations = [...baseResult.analysisLimitations];
+  const updatedActions = [...baseResult.recommendedActions];
+  const completed = new Set(baseResult.checkCoverage?.completed || ['Local deterministic rules']);
+  const unavailable = new Set(baseResult.checkCoverage?.unavailable || []);
+  const notApplicable = new Set(baseResult.checkCoverage?.notApplicable || []);
+
+  const maliciousProviders = new Set<string>();
+  const suspiciousProviders = new Set<string>();
+  const cleanProviders = new Set<string>();
+  const abuseChCorrelated: NormalizedThreatSignal[] = [];
+
+  for (const sig of signals) {
+    if (sig.providerId === 'virustotal') {
+      // VirusTotal already merged by mergeExternalVerification; avoid duplicate findings
+      if (sig.status === 'known_malicious') maliciousProviders.add(sig.providerName);
+      else if (sig.status === 'suspicious') suspiciousProviders.add(sig.providerName);
+      else if (sig.status === 'no_known_threat') cleanProviders.add(sig.providerName);
+      continue;
+    }
+
+    if (sig.status === 'not_configured' || sig.status === 'unavailable' || sig.status === 'rate_limited') {
+      unavailable.add(`${sig.providerName} (${sig.providerState})`);
+      continue;
+    }
+    if (sig.status === 'unsupported') {
+      notApplicable.add(sig.providerName);
+      continue;
+    }
+
+    completed.add(`${sig.providerName} (${sig.category})`);
+
+    if (sig.providerId === 'urlhaus' || sig.providerId === 'threatfox') {
+      if (sig.status === 'known_malicious') {
+        abuseChCorrelated.push(sig);
+        maliciousProviders.add(sig.providerName);
+      } else {
+        cleanProviders.add(sig.providerName);
+      }
+      continue;
+    }
+
+    if (sig.status === 'known_malicious') {
+      maliciousProviders.add(sig.providerName);
+      updatedFindings.unshift({
+        id: `provider_${sig.providerId}_${updatedFindings.length}`,
+        ruleId: `reputation.${sig.providerId}.malicious`,
+        ruleVersion: '2.2',
+        category: 'reputation',
+        title: `${sig.providerName}: Known Threat Match`,
+        description: sig.summary,
+        severity: 'critical',
+        source: 'reputation',
+        weight: 82,
+        evidence: sig.observedValue || sig.summary,
+        remediation: sig.recommendedAction || 'Avoid interacting with this indicator immediately.',
+      });
+    } else if (sig.status === 'suspicious') {
+      suspiciousProviders.add(sig.providerName);
+      updatedFindings.push({
+        id: `provider_${sig.providerId}_${updatedFindings.length}`,
+        ruleId: `reputation.${sig.providerId}.suspicious`,
+        ruleVersion: '2.2',
+        category: 'reputation',
+        title: `${sig.providerName}: Contextual Warning`,
+        description: sig.summary,
+        severity: sig.providerId === 'rdap' ? 'low' : 'medium',
+        source: 'reputation',
+        weight: sig.providerId === 'rdap' ? 8 : 22,
+        evidence: sig.observedValue || sig.summary,
+      });
+    } else {
+      cleanProviders.add(sig.providerName);
+    }
+  }
+
+  // Correlate URLhaus + ThreatFox (both abuse.ch) under a single qualified finding
+  if (abuseChCorrelated.length > 0) {
+    const names = Array.from(new Set(abuseChCorrelated.map((s) => s.providerName))).join(' + ');
+    updatedFindings.unshift({
+      id: 'provider_abusech_correlated',
+      ruleId: 'reputation.abusech.correlated_hit',
+      ruleVersion: '2.2',
+      category: 'reputation',
+      title: `abuse.ch Threat Feeds (${names}): Known Malware IOC`,
+      description: `${abuseChCorrelated.map((s) => s.summary).join(' ')} (Qualified as correlated abuse.ch intelligence without double-counting weight.)`,
+      severity: 'critical',
+      source: 'reputation',
+      weight: 82,
+      evidence: abuseChCorrelated[0].observedValue || names,
+      remediation: 'Block download and execution immediately.',
+    });
+  }
+
+  const conflictingSignals: string[] = [];
+  if (maliciousProviders.size > 0 && cleanProviders.size > 0) {
+    conflictingSignals.push(
+      `Conflict across external providers: flagged by ${Array.from(maliciousProviders).join(', ')}, while ${Array.from(cleanProviders).join(', ')} returned no known threat match.`
+    );
+  }
+  const hasHighLocalFinding = baseResult.findings.some(
+    (f) => f.source !== 'reputation' && (f.severity === 'high' || f.severity === 'critical')
+  );
+  if (hasHighLocalFinding && maliciousProviders.size === 0 && cleanProviders.size > 0) {
+    conflictingSignals.push(
+      `Local rules identified high-risk structural indicators even though checked external providers (${Array.from(cleanProviders).slice(0, 3).join(', ')}) reported no known threat match.`
+    );
+  }
+
+  const confirmedProviderMalicious =
+    maliciousProviders.size >= 1 && baseResult.findings.some((f) => f.ruleId === 'reputation.vt_multi_engine')
+      ? true
+      : maliciousProviders.size >= 2;
+
+  const assessed = assessRisk({
+    findings: updatedFindings,
+    externalVerification: baseResult.externalVerification,
+    isInconclusive: baseResult.overallStatus === 'inconclusive',
+    isFailed: baseResult.overallStatus === 'failed',
+    confirmedMalicious: confirmedProviderMalicious,
+    completedChecks: Array.from(completed),
+    unavailableChecks: Array.from(unavailable),
+    notApplicableChecks: Array.from(notApplicable),
+  });
+
+  if (unavailable.size > 0) {
+    updatedLimitations.push(
+      `Unavailable or unconfigured providers excluded from scoring: ${Array.from(unavailable).join(', ')}.`
+    );
+  }
+
+  if (maliciousProviders.size > 0 && !updatedActions.some((a) => a.includes('external threat'))) {
+    updatedActions.unshift('Avoid this target: external threat intelligence reported active phishing or malware indicators.');
+  }
+
+  const unifiedVerdict = deriveUnifiedVerdict(
+    assessed.riskLevel,
+    assessed.overallStatus,
+    maliciousProviders.size > 0,
+    conflictingSignals.length > 0
+  );
+
+  return {
+    ...baseResult,
+    overallStatus: assessed.overallStatus,
+    riskLevel: assessed.riskLevel,
+    displayClassification: assessed.displayClassification,
+    unifiedVerdict,
+    conflictingSignals: conflictingSignals.length > 0 ? conflictingSignals : undefined,
+    riskScore: assessed.riskScore,
+    confidence: assessed.confidence,
+    checkCoverage: assessed.checkCoverage,
+    findings: updatedFindings,
+    providerSignals: signals,
+    recommendedActions: updatedActions,
+    analysisLimitations: Array.from(new Set(updatedLimitations)),
+    externalVerificationPerformed:
+      baseResult.externalVerificationPerformed || completed.size > 1,
     rawDetails: {
       ...(baseResult.rawDetails || {}),
       scoreBreakdown: assessed.scoreBreakdown,

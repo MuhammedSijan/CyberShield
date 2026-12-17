@@ -1,7 +1,8 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
-import { checkUrlSecurityVT } from "./utils/vt";
 import { lookupDomainIntelligence, sanitizeUrlForExternal } from "./utils/urlIntel";
+import { runUrlMultiProviderSuite } from "./providers/adapters";
+import type { NormalizedThreatSignal } from "./providers/types";
 import { callGeminiAI, parseGeminiJson, type AiExplanationPayload } from "./utils/gemini";
 import { enforceRateLimit } from "./utils/rateLimit";
 
@@ -40,22 +41,26 @@ export const analyzeQrProxy = onCall<QrRequest>(
 
     const safeUrl = isUrl ? sanitizeUrlForExternal(content) : content;
     const domainIntel = isUrl ? await lookupDomainIntelligence(safeUrl) : undefined;
-    const vtResult = isUrl && !domainIntel?.ssrfBlocked
-      ? await checkUrlSecurityVT(safeUrl, {
-          allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
-        })
-      : {
-          success: false,
-          status: "unavailable" as const,
-          summary: domainIntel?.ssrfBlocked
-            ? domainIntel.note
-            : "Not applicable for non-URL QR payload.",
-          maliciousCount: 0,
-          suspiciousCount: 0,
-          harmlessCount: 0,
-          undetectedCount: 0,
-          totalEngines: 0,
-        };
+    let providerSignals: NormalizedThreatSignal[] = [];
+    let vtResult;
+    if (isUrl && domainIntel) {
+      const suite = await runUrlMultiProviderSuite(domainIntel.sanitizedUrl, domainIntel, {
+        submitIfNotFound: Boolean(request.data?.submitIfNotFound),
+      });
+      vtResult = suite.vtResult;
+      providerSignals = suite.signals;
+    } else {
+      vtResult = {
+        success: false,
+        status: "unavailable" as const,
+        summary: "Not applicable for non-URL QR payload.",
+        maliciousCount: 0,
+        suspiciousCount: 0,
+        harmlessCount: 0,
+        undetectedCount: 0,
+        totalEngines: 0,
+      };
+    }
 
     const systemInstruction = `You are CyberShield ShieldAI, explaining decoded QR code safety findings.
 Do NOT invent findings or override the deterministic risk score.
@@ -110,6 +115,6 @@ ${isUrl ? `VirusTotal Status: ${vtResult.status} (${vtResult.maliciousCount} mal
       };
     }
 
-    return { vtResult, aiExplanation };
+    return { vtResult, domainIntel, providerSignals, aiExplanation };
   }
 );

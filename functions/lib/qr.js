@@ -3,8 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.analyzeQrProxy = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
-const vt_1 = require("./utils/vt");
 const urlIntel_1 = require("./utils/urlIntel");
+const adapters_1 = require("./providers/adapters");
 const gemini_1 = require("./utils/gemini");
 const rateLimit_1 = require("./utils/rateLimit");
 exports.analyzeQrProxy = (0, https_1.onCall)({
@@ -27,22 +27,27 @@ exports.analyzeQrProxy = (0, https_1.onCall)({
     firebase_functions_1.logger.info(`analyzeQrProxy triggered by ${request.auth.uid}`);
     const safeUrl = isUrl ? (0, urlIntel_1.sanitizeUrlForExternal)(content) : content;
     const domainIntel = isUrl ? await (0, urlIntel_1.lookupDomainIntelligence)(safeUrl) : undefined;
-    const vtResult = isUrl && !domainIntel?.ssrfBlocked
-        ? await (0, vt_1.checkUrlSecurityVT)(safeUrl, {
-            allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
-        })
-        : {
+    let providerSignals = [];
+    let vtResult;
+    if (isUrl && domainIntel) {
+        const suite = await (0, adapters_1.runUrlMultiProviderSuite)(domainIntel.sanitizedUrl, domainIntel, {
+            submitIfNotFound: Boolean(request.data?.submitIfNotFound),
+        });
+        vtResult = suite.vtResult;
+        providerSignals = suite.signals;
+    }
+    else {
+        vtResult = {
             success: false,
             status: "unavailable",
-            summary: domainIntel?.ssrfBlocked
-                ? domainIntel.note
-                : "Not applicable for non-URL QR payload.",
+            summary: "Not applicable for non-URL QR payload.",
             maliciousCount: 0,
             suspiciousCount: 0,
             harmlessCount: 0,
             undetectedCount: 0,
             totalEngines: 0,
         };
+    }
     const systemInstruction = `You are CyberShield ShieldAI, explaining decoded QR code safety findings.
 Do NOT invent findings or override the deterministic risk score.
 Return valid JSON:
@@ -88,6 +93,6 @@ ${isUrl ? `VirusTotal Status: ${vtResult.status} (${vtResult.maliciousCount} mal
             timestamp: new Date().toISOString(),
         };
     }
-    return { vtResult, aiExplanation };
+    return { vtResult, domainIntel, providerSignals, aiExplanation };
 });
 //# sourceMappingURL=qr.js.map

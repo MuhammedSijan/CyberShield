@@ -1,6 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
-import { checkFileHashVT } from "./utils/vt";
+import { runFileHashMultiProviderSuite } from "./providers/adapters";
 import { callGeminiAI, parseGeminiJson, type AiExplanationPayload } from "./utils/gemini";
 import { enforceRateLimit } from "./utils/rateLimit";
 
@@ -48,7 +48,11 @@ export const analyzeFileProxy = onCall<FileRequest>(
 
     logger.info(`analyzeFileProxy triggered by ${request.auth.uid} for hash ${hash.slice(0, 12)}...`);
 
-    const vtResult = await checkFileHashVT(hash);
+    const { vtResult, signals: providerSignals } = await runFileHashMultiProviderSuite(hash);
+    const activeProviderLines = providerSignals
+      .filter((s) => s.status !== "not_configured" && s.status !== "unsupported")
+      .map((s) => `- ${s.providerName} [${s.status}]: ${s.summary}`)
+      .join("\n");
 
     const systemInstruction = `You are CyberShield ShieldAI, explaining local file forensics and VirusTotal SHA-256 hash lookup results.
 Never claim full antivirus scanning or dynamic sandboxing was performed.
@@ -70,10 +74,8 @@ Return valid JSON:
 - Local Risk Level: ${localRiskLevel}
 - Local Findings: ${localFindings.join(", ") || "None"}
 
-VirusTotal Hash Lookup:
-- Status: ${vtResult.status}
-- Summary: ${vtResult.summary}
-- Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, Total Engines: ${vtResult.totalEngines}`;
+External Hash Telemetry:
+${activeProviderLines || vtResult.summary}`;
 
     let aiExplanation: AiExplanationPayload;
     try {
@@ -117,6 +119,6 @@ VirusTotal Hash Lookup:
       };
     }
 
-    return { vtResult, aiExplanation };
+    return { vtResult, providerSignals, aiExplanation };
   }
 );

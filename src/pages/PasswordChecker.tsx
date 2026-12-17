@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Copy, Lock, Loader2, RefreshCw, KeyRound, CheckCircle2, XCircle } from 'lucide-react';
+import { Eye, EyeOff, Copy, Lock, Loader2, RefreshCw, KeyRound, CheckCircle2, XCircle, ShieldAlert } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
 import { analyzePasswordHealth } from '../services/securityEngine/passwordAnalyzer';
 import { generateSecurePassword } from '../services/securityEngine/passwordGenerator';
+import { checkPasswordPwnedKAnonymity, type PwnedPasswordCheckResult } from '../services/securityEngine/pwnedPasswords';
 import type { SecurityAuditResult } from '../services/securityEngine/types';
 import type { AiExplanationResult } from '../services/ai/aiTypes';
 import type { ScanRecord } from '../firebase/scanService';
@@ -22,6 +23,8 @@ export const PasswordChecker: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [consentStatus, setConsentStatus] = useState<ConsentStatus>('idle');
   const [consentError, setConsentError] = useState<string | null>(null);
+  const [breachStatus, setBreachStatus] = useState<ConsentStatus>('idle');
+  const [breachResult, setBreachResult] = useState<PwnedPasswordCheckResult | null>(null);
   const [result, setResult] = useState<SecurityAuditResult | null>(null);
   const [aiExplanation, setAiExplanation] = useState<AiExplanationResult | null>(null);
   const [savedRecord, setSavedRecord] = useState<ScanRecord | null>(null);
@@ -40,6 +43,8 @@ export const PasswordChecker: React.FC = () => {
     setIsAnalyzing(true);
     setConsentStatus('idle');
     setConsentError(null);
+    setBreachStatus('idle');
+    setBreachResult(null);
     setAiExplanation(null);
     setSavedRecord(null);
 
@@ -101,6 +106,14 @@ export const PasswordChecker: React.FC = () => {
       setConsentStatus('error');
       setConsentError(err instanceof Error ? err.message : 'Unable to fetch metadata guidance.');
     }
+  };
+
+  const handleAuthorizeBreachCheck = async () => {
+    if (!password) return;
+    setBreachStatus('loading');
+    const res = await checkPasswordPwnedKAnonymity(password);
+    setBreachResult(res);
+    setBreachStatus(res.status === 'unavailable' ? 'error' : 'completed');
   };
 
   const raw = (result?.rawDetails || {}) as Record<string, unknown>;
@@ -168,6 +181,8 @@ export const PasswordChecker: React.FC = () => {
                 onClick={() => {
                   setPassword('');
                   setResult(null);
+                  setBreachStatus('idle');
+                  setBreachResult(null);
                   setAiExplanation(null);
                   setSavedRecord(null);
                   setSuggestions([]);
@@ -276,6 +291,54 @@ export const PasswordChecker: React.FC = () => {
               metrics={result.passwordMetrics}
               hasInput={Boolean(password)}
             />
+
+            <ExternalProcessingConsent
+              title="Known Breach Corpus Check (Pwned Passwords k-Anonymity)"
+              description="Separately checks whether this password appeared in known public data breaches. Your browser computes SHA-1 locally and transmits ONLY the first 5 characters with Add-Padding: true."
+              recipientLabel="Have I Been Pwned Range API (Browser Only)"
+              transmittedItems={[
+                'First 5 uppercase hexadecimal characters of SHA-1 digest only (never full hash or password)',
+                'Never sent to Firebase Cloud Functions, Firestore, or Gemini',
+                'Clearly separates structural entropy strength from prior public breach exposure',
+              ]}
+              caveatNote="SHA-1 is used strictly for HIBP k-anonymity range protocol compatibility, not password storage."
+              status={breachStatus}
+              primaryActionLabel="Check Public Breach Corpus"
+              errorMessage={breachResult?.status === 'unavailable' ? breachResult.note : null}
+              onAuthorize={() => void handleAuthorizeBreachCheck()}
+              onDecline={() => setBreachStatus('declined')}
+            />
+
+            {breachResult && breachResult.status !== 'unavailable' && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`p-4 rounded border space-y-1.5 ${
+                  breachResult.status === 'breached'
+                    ? 'bg-[#D97878]/10 border-[#D97878]/45 text-[#F2F2F3]'
+                    : 'bg-[#78B69A]/10 border-[#78B69A]/45 text-[#F2F2F3]'
+                }`}
+              >
+                <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider">
+                  {breachResult.status === 'breached' ? (
+                    <>
+                      <ShieldAlert className="h-4 w-4 text-[#D97878]" />
+                      <span className="text-[#D97878]">KNOWN BREACH EXPOSURE ({breachResult.breachCount.toLocaleString()} OCCURRENCES)</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 text-[#78B69A]" />
+                      <span className="text-[#78B69A]">NO MATCH IN PWNED PASSWORDS CORPUS</span>
+                    </>
+                  )}
+                </div>
+                <p className="text-xs text-[#A3A6AD] leading-relaxed">{breachResult.note}</p>
+                <p className="font-mono text-[10px] text-[#747982]">
+                  PREFIX TRANSMITTED: {breachResult.sha1Prefix} • SUFFIX COMPARED LOCALLY IN BROWSER
+                </p>
+              </div>
+            )}
+
             <ExternalProcessingConsent
               title="Optional ShieldAI Hardening Guidance (Numeric Metrics Only)"
               description="Your password remains strictly in local browser memory. Authorize only if you want AI coaching based on anonymous character-length and entropy counts."

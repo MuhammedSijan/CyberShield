@@ -3,8 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.analyzeUrlProxy = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
-const vt_1 = require("./utils/vt");
 const urlIntel_1 = require("./utils/urlIntel");
+const adapters_1 = require("./providers/adapters");
 const gemini_1 = require("./utils/gemini");
 const rateLimit_1 = require("./utils/rateLimit");
 exports.analyzeUrlProxy = (0, https_1.onCall)({
@@ -26,27 +26,18 @@ exports.analyzeUrlProxy = (0, https_1.onCall)({
     const localRiskLevel = String(request.data?.localSummary?.riskLevel || "Unknown").slice(0, 40);
     firebase_functions_1.logger.info(`analyzeUrlProxy triggered by ${request.auth.uid}`);
     const domainIntel = await (0, urlIntel_1.lookupDomainIntelligence)(url);
-    const vtResult = domainIntel.ssrfBlocked
-        ? {
-            success: false,
-            status: "unavailable",
-            summary: domainIntel.note,
-            maliciousCount: 0,
-            suspiciousCount: 0,
-            harmlessCount: 0,
-            undetectedCount: 0,
-            totalEngines: 0,
-        }
-        : await (0, vt_1.checkUrlSecurityVT)(domainIntel.sanitizedUrl, {
-            allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
-        });
+    const { vtResult, signals: providerSignals } = await (0, adapters_1.runUrlMultiProviderSuite)(domainIntel.sanitizedUrl, domainIntel, { submitIfNotFound: Boolean(request.data?.submitIfNotFound) });
+    const activeProviderLines = providerSignals
+        .filter((s) => s.status !== "not_configured" && s.status !== "unsupported")
+        .map((s) => `- ${s.providerName} [${s.status}]: ${s.summary}`)
+        .join("\n");
     const systemInstruction = `You are CyberShield ShieldAI, an evidence-based cybersecurity assistant.
-You are ONLY explaining and summarizing deterministic URL findings and VirusTotal engine results.
-Do NOT invent findings or claim a URL is completely safe if VirusTotal did not complete or returned not-found.
+You are ONLY explaining and summarizing deterministic URL findings and multi-provider telemetry.
+Do NOT invent findings or claim a URL is completely safe if external providers returned unknown/not-found/unavailable.
 Return valid JSON matching this schema:
 {
   "summary": "1-sentence factual summary",
-  "explanation": "Concise explanation of the deterministic indicators and VirusTotal reputation status",
+  "explanation": "Concise explanation of the deterministic indicators and external reputation telemetry",
   "recommendations": ["2 to 3 practical user actions"],
   "immediateActions": ["urgent action only if malicious or high risk, else empty array"]
 }`;
@@ -54,9 +45,8 @@ Return valid JSON matching this schema:
 Deterministic Local Risk: ${localRiskLevel}
 Local Indicators: ${localFindings.join(", ") || "None"}
 
-VirusTotal Status: ${vtResult.status}
-VirusTotal Summary: ${vtResult.summary}
-Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, Harmless: ${vtResult.harmlessCount}, Total Engines: ${vtResult.totalEngines}`;
+External Provider Telemetry:
+${activeProviderLines || vtResult.summary}`;
     let aiExplanation;
     try {
         const raw = await (0, gemini_1.callGeminiAI)(prompt, systemInstruction, true);
@@ -91,6 +81,6 @@ Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, 
             timestamp: new Date().toISOString(),
         };
     }
-    return { vtResult, domainIntel, aiExplanation };
+    return { vtResult, domainIntel, providerSignals, aiExplanation };
 });
 //# sourceMappingURL=url.js.map

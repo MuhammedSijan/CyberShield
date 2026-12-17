@@ -1,3 +1,5 @@
+import type { NormalizedThreatSignal } from '../ai/aiTypes';
+
 export type SecurityToolId =
   | 'url-analyzer'
   | 'phishing-detector'
@@ -134,6 +136,12 @@ export interface SecurityFinding {
   reference?: string;
 }
 
+export type UnifiedVerdictLabel =
+  | 'Known threat detected'
+  | 'Suspicious indicators detected'
+  | 'No known threat detected'
+  | 'Inconclusive analysis';
+
 export interface SecurityAuditResult {
   toolId: SecurityToolId;
   toolName: string;
@@ -143,9 +151,12 @@ export interface SecurityAuditResult {
   overallStatus: 'clean' | 'suspicious' | 'malicious' | 'inconclusive' | 'failed';
   riskLevel: RiskLevel;
   displayClassification?: string;
+  unifiedVerdict?: UnifiedVerdictLabel;
+  conflictingSignals?: string[];
   riskScore: number; // 0 to 100 (Threat/Exposure risk OR 0-100 vulnerability index; use passwordMetrics.strengthScore for passwords)
   confidence: number; // 0 to 100 completeness index (NOT calibrated probability)
   findings: SecurityFinding[];
+  providerSignals?: NormalizedThreatSignal[];
   recommendedActions: string[];
   analysisLimitations: string[];
   checkCoverage?: CheckCoverage;

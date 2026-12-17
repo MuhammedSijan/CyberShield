@@ -64,12 +64,14 @@ export function normalizeVtSignal(
   let status: NormalizedThreatSignal["status"] = "unavailable";
   let providerState: NormalizedThreatSignal["providerState"] = "available";
 
-  if (vtResult.status === "malicious") {
-    status = "known_malicious";
-  } else if (vtResult.status === "suspicious") {
-    status = "suspicious";
-  } else if (vtResult.status === "clean") {
-    status = "no_known_threat";
+  if (vtResult.status === "completed") {
+    if (vtResult.maliciousCount > 0) {
+      status = "known_malicious";
+    } else if (vtResult.suspiciousCount > 0) {
+      status = "suspicious";
+    } else {
+      status = "no_known_threat";
+    }
   } else if (vtResult.status === "not-found") {
     status = "no_known_threat";
   } else if (vtResult.error?.includes("rate limit")) {

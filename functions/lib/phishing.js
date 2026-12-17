@@ -5,6 +5,8 @@ const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
 const gemini_1 = require("./utils/gemini");
 const rateLimit_1 = require("./utils/rateLimit");
+const adapters_1 = require("./providers/adapters");
+const urlIntel_1 = require("./utils/urlIntel");
 exports.analyzePhishingProxy = (0, https_1.onCall)({
     region: "us-central1",
     enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true",
@@ -26,7 +28,26 @@ exports.analyzePhishingProxy = (0, https_1.onCall)({
         ? request.data.localSummary.findingTitles.slice(0, 10).map((s) => String(s).slice(0, 120))
         : [];
     const localRiskLevel = String(request.data?.localSummary?.riskLevel || "Unknown").slice(0, 40);
+    const extractedUrls = Array.isArray(request.data?.extractedUrls)
+        ? request.data.extractedUrls
+            .filter((u) => typeof u === "string" && /^https?:\/\//i.test(u.trim()))
+            .map((u) => u.trim().slice(0, 1024))
+            .slice(0, 3)
+        : [];
     firebase_functions_1.logger.info(`analyzePhishingProxy triggered by ${request.auth.uid}`);
+    const urlSignals = [];
+    for (const candidateUrl of extractedUrls) {
+        const domainIntel = await (0, urlIntel_1.lookupDomainIntelligence)(candidateUrl);
+        if (!domainIntel.ssrfBlocked) {
+            const [gsb, uh, tf, pt] = await Promise.all([
+                (0, adapters_1.checkGoogleSafeBrowsing)(domainIntel.sanitizedUrl),
+                (0, adapters_1.checkUrlhaus)(domainIntel.sanitizedUrl, "url"),
+                (0, adapters_1.checkThreatFox)(domainIntel.sanitizedUrl, "url"),
+                (0, adapters_1.checkPhishTank)(domainIntel.sanitizedUrl),
+            ]);
+            urlSignals.push(gsb, uh, tf, pt);
+        }
+    }
     const systemInstruction = `You are CyberShield ShieldAI, an expert social-engineering analyst.
 Provide a clear, evidence-grounded explanation of the provided message and the deterministic indicators already detected.
 Do NOT claim SPF, DKIM, or DMARC authentication was verified unless raw headers were explicitly provided and checked.
@@ -38,13 +59,18 @@ Return valid JSON:
   "recommendations": ["practical steps for the user"],
   "immediateActions": ["urgent actions only if phishing/scam indicators exist, else empty array"]
 }`;
+    const urlEvidenceBlock = urlSignals
+        .filter((s) => s.status !== "not_configured" && s.status !== "unsupported")
+        .map((s) => `- ${s.providerName} (${s.observedValue || "url"}): ${s.summary}`)
+        .join("\n");
     const prompt = `Message Text:
 """
 ${cleanText}
 """
 
 Deterministic Risk Level: ${localRiskLevel}
-Deterministic Indicators: ${localFindings.join(", ") || "None"}`;
+Deterministic Indicators: ${localFindings.join(", ") || "None"}
+${urlEvidenceBlock ? `\nExtracted URL Threat Intelligence:\n${urlEvidenceBlock}` : ""}`;
     let aiExplanation;
     try {
         const raw = await (0, gemini_1.callGeminiAI)(prompt, systemInstruction, true);
@@ -78,6 +104,6 @@ Deterministic Indicators: ${localFindings.join(", ") || "None"}`;
             timestamp: new Date().toISOString(),
         };
     }
-    return { aiExplanation };
+    return { aiExplanation, providerSignals: urlSignals };
 });
 //# sourceMappingURL=phishing.js.map

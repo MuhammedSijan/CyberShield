@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.analyzeFileProxy = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_functions_1 = require("firebase-functions");
-const vt_1 = require("./utils/vt");
+const adapters_1 = require("./providers/adapters");
 const gemini_1 = require("./utils/gemini");
 const rateLimit_1 = require("./utils/rateLimit");
 exports.analyzeFileProxy = (0, https_1.onCall)({
@@ -31,7 +31,11 @@ exports.analyzeFileProxy = (0, https_1.onCall)({
         : [];
     const localRiskLevel = String(request.data?.localSummary?.riskLevel || "Unknown").slice(0, 40);
     firebase_functions_1.logger.info(`analyzeFileProxy triggered by ${request.auth.uid} for hash ${hash.slice(0, 12)}...`);
-    const vtResult = await (0, vt_1.checkFileHashVT)(hash);
+    const { vtResult, signals: providerSignals } = await (0, adapters_1.runFileHashMultiProviderSuite)(hash);
+    const activeProviderLines = providerSignals
+        .filter((s) => s.status !== "not_configured" && s.status !== "unsupported")
+        .map((s) => `- ${s.providerName} [${s.status}]: ${s.summary}`)
+        .join("\n");
     const systemInstruction = `You are CyberShield ShieldAI, explaining local file forensics and VirusTotal SHA-256 hash lookup results.
 Never claim full antivirus scanning or dynamic sandboxing was performed.
 Never claim an unknown file hash is verified safe.
@@ -51,10 +55,8 @@ Return valid JSON:
 - Local Risk Level: ${localRiskLevel}
 - Local Findings: ${localFindings.join(", ") || "None"}
 
-VirusTotal Hash Lookup:
-- Status: ${vtResult.status}
-- Summary: ${vtResult.summary}
-- Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, Total Engines: ${vtResult.totalEngines}`;
+External Hash Telemetry:
+${activeProviderLines || vtResult.summary}`;
     let aiExplanation;
     try {
         const raw = await (0, gemini_1.callGeminiAI)(prompt, systemInstruction, true);
@@ -89,6 +91,6 @@ VirusTotal Hash Lookup:
             timestamp: new Date().toISOString(),
         };
     }
-    return { vtResult, aiExplanation };
+    return { vtResult, providerSignals, aiExplanation };
 });
 //# sourceMappingURL=file.js.map

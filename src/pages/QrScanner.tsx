@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   UploadCloud,
   Camera,
@@ -7,6 +8,7 @@ import {
   Loader2,
   ShieldAlert,
   QrCode,
+  ArrowRight,
 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useSecurity } from '../context/SecurityContext';
@@ -323,10 +325,21 @@ export const QrScanner: React.FC = () => {
       )}
 
       {decodedContent && (
-        <div className="cs-panel rounded p-5 space-y-2">
-          <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#A8A0C8] block">
-            DECODED_DESTINATION // QUARANTINED READOUT (NOT LAUNCHED)
-          </span>
+        <div className="cs-panel rounded p-5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#A8A0C8] block">
+              DECODED_DESTINATION // QUARANTINED READOUT (NOT LAUNCHED)
+            </span>
+            {result?.rawDetails?.payloadType === 'url' && (
+              <Link
+                to={`/url-analyzer?url=${encodeURIComponent(String(result.rawDetails?.normalizedUrl || decodedContent))}`}
+                className="font-mono text-[11px] uppercase px-2.5 py-1 rounded bg-[#1D2025] border border-[#343840] hover:border-[#A8A0C8] text-[#F2F2F3] inline-flex items-center gap-1.5"
+              >
+                <span>Analyze in URL Analyzer</span>
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
           <p className="font-mono text-xs sm:text-sm text-[#F2F2F3] break-all select-all p-3.5 rounded bg-[#101114] border border-[#343840]">
             {decodedContent}
           </p>

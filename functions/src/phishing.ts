@@ -2,9 +2,13 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
 import { callGeminiAI, parseGeminiJson, type AiExplanationPayload } from "./utils/gemini";
 import { enforceRateLimit } from "./utils/rateLimit";
+import { checkGoogleSafeBrowsing, checkPhishTank, checkThreatFox, checkUrlhaus } from "./providers/adapters";
+import { lookupDomainIntelligence } from "./utils/urlIntel";
+import type { NormalizedThreatSignal } from "./providers/types";
 
 interface PhishingRequest {
   text: string;
+  extractedUrls?: string[];
   localSummary?: {
     riskLevel: string;
     riskScore: number;
@@ -39,7 +43,28 @@ export const analyzePhishingProxy = onCall<PhishingRequest>(
       : [];
     const localRiskLevel = String(request.data?.localSummary?.riskLevel || "Unknown").slice(0, 40);
 
+    const extractedUrls = Array.isArray(request.data?.extractedUrls)
+      ? request.data.extractedUrls
+          .filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u.trim()))
+          .map((u) => u.trim().slice(0, 1024))
+          .slice(0, 3)
+      : [];
+
     logger.info(`analyzePhishingProxy triggered by ${request.auth.uid}`);
+
+    const urlSignals: NormalizedThreatSignal[] = [];
+    for (const candidateUrl of extractedUrls) {
+      const domainIntel = await lookupDomainIntelligence(candidateUrl);
+      if (!domainIntel.ssrfBlocked) {
+        const [gsb, uh, tf, pt] = await Promise.all([
+          checkGoogleSafeBrowsing(domainIntel.sanitizedUrl),
+          checkUrlhaus(domainIntel.sanitizedUrl, "url"),
+          checkThreatFox(domainIntel.sanitizedUrl, "url"),
+          checkPhishTank(domainIntel.sanitizedUrl),
+        ]);
+        urlSignals.push(gsb, uh, tf, pt);
+      }
+    }
 
     const systemInstruction = `You are CyberShield ShieldAI, an expert social-engineering analyst.
 Provide a clear, evidence-grounded explanation of the provided message and the deterministic indicators already detected.
@@ -53,13 +78,19 @@ Return valid JSON:
   "immediateActions": ["urgent actions only if phishing/scam indicators exist, else empty array"]
 }`;
 
+    const urlEvidenceBlock = urlSignals
+      .filter((s) => s.status !== "not_configured" && s.status !== "unsupported")
+      .map((s) => `- ${s.providerName} (${s.observedValue || "url"}): ${s.summary}`)
+      .join("\n");
+
     const prompt = `Message Text:
 """
 ${cleanText}
 """
 
 Deterministic Risk Level: ${localRiskLevel}
-Deterministic Indicators: ${localFindings.join(", ") || "None"}`;
+Deterministic Indicators: ${localFindings.join(", ") || "None"}
+${urlEvidenceBlock ? `\nExtracted URL Threat Intelligence:\n${urlEvidenceBlock}` : ""}`;
 
     let aiExplanation: AiExplanationPayload;
     try {
@@ -100,6 +131,6 @@ Deterministic Indicators: ${localFindings.join(", ") || "None"}`;
       };
     }
 
-    return { aiExplanation };
+    return { aiExplanation, providerSignals: urlSignals };
   }
 );

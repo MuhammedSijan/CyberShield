@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { RefreshCw, ArrowRight, Loader2, MessageSquare, Link as LinkIcon } from 'lucide-react';
 import { phishingSamples } from '../data/mockData';
 import { useToast } from '../hooks/useToast';
@@ -47,6 +48,8 @@ function renderHighlightedMessage(text: string): React.ReactNode {
 
 export const PhishingDetector: React.FC = () => {
   const [messageText, setMessageText] = useState('');
+  const [senderDomainInput, setSenderDomainInput] = useState('');
+  const [attachmentHashInput, setAttachmentHashInput] = useState('');
   const [analyzedText, setAnalyzedText] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [consentStatus, setConsentStatus] = useState<ConsentStatus>('idle');
@@ -98,13 +101,38 @@ export const PhishingDetector: React.FC = () => {
     setConsentStatus('loading');
     setConsentError(null);
     try {
-      const explanation = await aiService.explainPhishingAudit(analyzedText, result);
-      setAiExplanation(explanation);
-      setConsentStatus('completed');
+      const cleanHash = attachmentHashInput.trim();
+      const validHashes = /^[a-fA-F0-9]{64}$/.test(cleanHash) ? [cleanHash] : [];
+      const cleanDomain = senderDomainInput.trim();
+      const hasUnifiedArtifacts = extractedUrls.length > 0 || validHashes.length > 0 || Boolean(cleanDomain);
 
-      const saved = await saveAuditResult(result, explanation.summary);
-      setSavedRecord(saved);
-      setSelectedScanForAi(saved);
+      if (hasUnifiedArtifacts) {
+        const { audit: unifiedAudit, aiExplanation: explanation } =
+          await aiService.runUnifiedThreatInvestigation(
+            {
+              rawMessageText: analyzedText,
+              senderDomain: cleanDomain || undefined,
+              extractedUrls,
+              attachmentHashes: validHashes,
+            },
+            result
+          );
+        setResult(unifiedAudit);
+        setAiExplanation(explanation);
+        setConsentStatus('completed');
+
+        const saved = await saveAuditResult(unifiedAudit, explanation.summary);
+        setSavedRecord(saved);
+        setSelectedScanForAi(saved);
+      } else {
+        const explanation = await aiService.explainPhishingAudit(analyzedText, result);
+        setAiExplanation(explanation);
+        setConsentStatus('completed');
+
+        const saved = await saveAuditResult(result, explanation.summary);
+        setSavedRecord(saved);
+        setSelectedScanForAi(saved);
+      }
     } catch (err: unknown) {
       setConsentStatus('error');
       setConsentError(err instanceof Error ? err.message : 'Unable to generate ShieldAI explanation.');
@@ -177,11 +205,43 @@ export const PhishingDetector: React.FC = () => {
               className="w-full p-4 rounded border border-[#343840] bg-[#101114] text-[#F2F2F3] text-sm leading-relaxed placeholder:text-[#747982]"
             />
 
+            {/* Optional Unified Investigation Artifacts */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="space-y-1">
+                <label htmlFor="unified-sender-domain" className="block font-mono text-[10px] uppercase tracking-wider text-[#747982]">
+                  OPTIONAL SENDER DOMAIN (MX / RDAP)
+                </label>
+                <input
+                  id="unified-sender-domain"
+                  type="text"
+                  value={senderDomainInput}
+                  onChange={(e) => setSenderDomainInput(e.target.value)}
+                  placeholder="e.g. notices-portal.example"
+                  className="w-full h-9 px-3 rounded border border-[#343840] bg-[#101114] text-xs font-mono text-[#F2F2F3] placeholder:text-[#747982]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="unified-attachment-hash" className="block font-mono text-[10px] uppercase tracking-wider text-[#747982]">
+                  OPTIONAL ATTACHMENT SHA-256
+                </label>
+                <input
+                  id="unified-attachment-hash"
+                  type="text"
+                  value={attachmentHashInput}
+                  onChange={(e) => setAttachmentHashInput(e.target.value)}
+                  placeholder="64-char hex digest (never raw file)"
+                  className="w-full h-9 px-3 rounded border border-[#343840] bg-[#101114] text-xs font-mono text-[#F2F2F3] placeholder:text-[#747982]"
+                />
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setMessageText('');
+                  setSenderDomainInput('');
+                  setAttachmentHashInput('');
                   setAnalyzedText('');
                   setResult(null);
                   setConsentStatus('idle');
@@ -224,17 +284,23 @@ export const PhishingDetector: React.FC = () => {
               </div>
 
               {extractedUrls.length > 0 && (
-                <div className="space-y-1.5 pt-1">
+                <div className="space-y-2 pt-1">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[#747982] flex items-center gap-1.5">
                     <LinkIcon className="h-3 w-3 text-[#D97878]" /> Extracted URLs (Not Opened)
                   </span>
                   {extractedUrls.map((u, idx) => (
-                    <p
+                    <div
                       key={idx}
-                      className="font-mono text-xs text-[#D97878] bg-[#D97878]/10 border border-[#D97878]/30 px-2.5 py-1.5 rounded break-all"
+                      className="flex items-center justify-between gap-2 bg-[#D97878]/10 border border-[#D97878]/30 px-2.5 py-1.5 rounded"
                     >
-                      {u}
-                    </p>
+                      <span className="font-mono text-xs text-[#D97878] break-all">{u}</span>
+                      <Link
+                        to={`/url-analyzer?url=${encodeURIComponent(u)}`}
+                        className="shrink-0 font-mono text-[10px] uppercase px-2 py-1 rounded bg-[#101114] border border-[#343840] text-[#F2F2F3] hover:border-[#A8A0C8] inline-flex items-center gap-1"
+                      >
+                        Inspect URL <ArrowRight className="h-2.5 w-2.5" />
+                      </Link>
+                    </div>
                   ))}
                 </div>
               )}

@@ -189,9 +189,16 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
                   : `CONFIDENCE ${result.confidence}%`}
             </span>
           </div>
-          <h3 className={`font-display text-lg font-bold ${theme.badgeText}`}>
-            {result.displayClassification || result.riskLevel}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className={`font-display text-lg font-bold ${theme.badgeText}`}>
+              {result.displayClassification || result.riskLevel}
+            </h3>
+            {result.unifiedVerdict && !isPasswordAudit && !isSecretAudit && (
+              <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#101114] border border-[#343840] text-[#F2F2F3]">
+                {result.unifiedVerdict}
+              </span>
+            )}
+          </div>
           <p className="font-mono text-xs text-[#A3A6AD] break-all">{result.inputSummary}</p>
         </div>
       </div>
@@ -326,6 +333,21 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
         </div>
       )}
 
+      {/* Conflicting Signals Warning */}
+      {result.conflictingSignals && result.conflictingSignals.length > 0 && (
+        <div className="p-3.5 rounded bg-[#D9B16F]/10 border border-[#D9B16F]/40 space-y-1">
+          <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#D9B16F]">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>Conflicting Evidence Notice</span>
+          </div>
+          <ul className="list-disc list-inside text-xs text-[#F2F2F3] space-y-0.5 leading-relaxed">
+            {result.conflictingSignals.map((msg, idx) => (
+              <li key={idx}>{msg}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* External Reputation Status */}
       {result.externalVerificationStatus && (
         <div className="p-3.5 rounded bg-[#17191D] border border-[#343840] flex items-start gap-2.5 text-sm">
@@ -337,6 +359,45 @@ ${result.recommendedActions.map((r) => `* ${r}`).join('\n')}`;
             <p className="text-xs sm:text-sm text-[#A3A6AD]">{result.externalVerificationStatus}</p>
           </div>
         </div>
+      )}
+
+      {/* Expandable Multi-Provider Evidence Breakdown */}
+      {result.providerSignals && result.providerSignals.length > 0 && (
+        <details className="rounded bg-[#17191D] border border-[#343840] p-3.5 group">
+          <summary className="cursor-pointer font-mono text-[11px] uppercase tracking-wider text-[#A8A0C8] flex items-center justify-between list-none">
+            <span>Multi-Provider Intelligence Details ({result.providerSignals.length} sources)</span>
+            <span className="text-[#747982] group-open:rotate-90 transition-transform">▸</span>
+          </summary>
+          <div className="mt-3 pt-3 border-t border-[#343840] space-y-2">
+            {result.providerSignals.map((sig) => (
+              <div
+                key={`${sig.evidenceId}-${sig.observedValue || ''}`}
+                className="p-2.5 rounded bg-[#101114] border border-[#2A2E35] space-y-1 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#F2F2F3]">{sig.providerName}</span>
+                  <span
+                    className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border ${
+                      sig.status === 'known_malicious'
+                        ? 'bg-[#D97878]/15 border-[#D97878]/40 text-[#D97878]'
+                        : sig.status === 'suspicious'
+                          ? 'bg-[#D9B16F]/15 border-[#D9B16F]/40 text-[#D9B16F]'
+                          : sig.status === 'no_known_threat'
+                            ? 'bg-[#78B69A]/15 border-[#78B69A]/40 text-[#78B69A]'
+                            : 'bg-[#17191D] border-[#343840] text-[#747982]'
+                    }`}
+                  >
+                    {sig.status.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <p className="text-[#A3A6AD]">{sig.summary}</p>
+                {sig.limitations?.[0] && (
+                  <p className="font-mono text-[10px] text-[#747982]">{sig.limitations[0]}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
       )}
 
       {/* Findings & Evidence */}

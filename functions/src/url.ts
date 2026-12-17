@@ -1,7 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
-import { checkUrlSecurityVT } from "./utils/vt";
 import { lookupDomainIntelligence } from "./utils/urlIntel";
+import { runUrlMultiProviderSuite } from "./providers/adapters";
 import { callGeminiAI, parseGeminiJson, type AiExplanationPayload } from "./utils/gemini";
 import { enforceRateLimit } from "./utils/rateLimit";
 
@@ -40,28 +40,24 @@ export const analyzeUrlProxy = onCall<UrlRequest>(
     logger.info(`analyzeUrlProxy triggered by ${request.auth.uid}`);
 
     const domainIntel = await lookupDomainIntelligence(url);
-    const vtResult = domainIntel.ssrfBlocked
-      ? {
-          success: false,
-          status: "unavailable" as const,
-          summary: domainIntel.note,
-          maliciousCount: 0,
-          suspiciousCount: 0,
-          harmlessCount: 0,
-          undetectedCount: 0,
-          totalEngines: 0,
-        }
-      : await checkUrlSecurityVT(domainIntel.sanitizedUrl, {
-          allowSubmitIfNotFound: Boolean(request.data?.submitIfNotFound),
-        });
+    const { vtResult, signals: providerSignals } = await runUrlMultiProviderSuite(
+      domainIntel.sanitizedUrl,
+      domainIntel,
+      { submitIfNotFound: Boolean(request.data?.submitIfNotFound) }
+    );
+
+    const activeProviderLines = providerSignals
+      .filter((s) => s.status !== "not_configured" && s.status !== "unsupported")
+      .map((s) => `- ${s.providerName} [${s.status}]: ${s.summary}`)
+      .join("\n");
 
     const systemInstruction = `You are CyberShield ShieldAI, an evidence-based cybersecurity assistant.
-You are ONLY explaining and summarizing deterministic URL findings and VirusTotal engine results.
-Do NOT invent findings or claim a URL is completely safe if VirusTotal did not complete or returned not-found.
+You are ONLY explaining and summarizing deterministic URL findings and multi-provider telemetry.
+Do NOT invent findings or claim a URL is completely safe if external providers returned unknown/not-found/unavailable.
 Return valid JSON matching this schema:
 {
   "summary": "1-sentence factual summary",
-  "explanation": "Concise explanation of the deterministic indicators and VirusTotal reputation status",
+  "explanation": "Concise explanation of the deterministic indicators and external reputation telemetry",
   "recommendations": ["2 to 3 practical user actions"],
   "immediateActions": ["urgent action only if malicious or high risk, else empty array"]
 }`;
@@ -70,9 +66,8 @@ Return valid JSON matching this schema:
 Deterministic Local Risk: ${localRiskLevel}
 Local Indicators: ${localFindings.join(", ") || "None"}
 
-VirusTotal Status: ${vtResult.status}
-VirusTotal Summary: ${vtResult.summary}
-Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, Harmless: ${vtResult.harmlessCount}, Total Engines: ${vtResult.totalEngines}`;
+External Provider Telemetry:
+${activeProviderLines || vtResult.summary}`;
 
     let aiExplanation: AiExplanationPayload;
     try {
@@ -116,6 +111,6 @@ Malicious: ${vtResult.maliciousCount}, Suspicious: ${vtResult.suspiciousCount}, 
       };
     }
 
-    return { vtResult, domainIntel, aiExplanation };
+    return { vtResult, domainIntel, providerSignals, aiExplanation };
   }
 );

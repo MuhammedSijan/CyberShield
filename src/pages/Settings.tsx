@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Trash2, Download, LogOut, Sliders, Eye } from 'lucide-react';
+import { Lock, Trash2, Download, LogOut, Sliders, Eye, Server } from 'lucide-react';
 import { useAuth, type UserPreferences } from '../context/AuthContext';
 import { useSecurity } from '../context/SecurityContext';
 import { useToast } from '../hooks/useToast';
 import { db, auth } from '../firebase/firebase';
 import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
+import { aiService } from '../services/ai/aiService';
+import type { ProviderStatusSnapshot } from '../services/ai/aiTypes';
 import { ToolHeader } from '../components/common/ToolHeader';
 
 export const Settings: React.FC = () => {
@@ -13,6 +15,25 @@ export const Settings: React.FC = () => {
   const { scans, clearScans } = useSecurity();
   const { showToast } = useToast();
   const navigate = useNavigate();
+
+  const [providerStatuses, setProviderStatuses] = useState<ProviderStatusSnapshot[] | null>(null);
+  const [providerStatusLoading, setProviderStatusLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    aiService
+      .getProviderStatuses()
+      .then((res) => {
+        if (!active) return;
+        setProviderStatuses(res);
+      })
+      .finally(() => {
+        if (active) setProviderStatusLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const prefs = user?.preferences || {
     theme: 'dark' as const,
@@ -174,6 +195,53 @@ export const Settings: React.FC = () => {
             <p className="text-xs text-[#747982]">Delete saved reports from Firestore.</p>
           </button>
         </div>
+      </div>
+
+      {/* Provider Registry Status (Read-Only Non-Secret Metadata) */}
+      <div className="cs-panel rounded p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2 border-b border-[#343840] pb-3">
+          <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#8B9DB4] flex items-center gap-2">
+            <Server className="h-4 w-4" /> Threat Intelligence Provider Registry
+          </h3>
+          <span className="font-mono text-[10px] text-[#747982]">SERVER-MANAGED SECRETS</span>
+        </div>
+
+        <p className="text-xs text-[#A3A6AD]">
+          Credentials remain isolated in Firebase Cloud Functions secrets and are never entered or exposed in the browser. Unconfigured optional providers degrade gracefully without affecting local detection.
+        </p>
+
+        {providerStatusLoading ? (
+          <p className="font-mono text-xs text-[#747982]">Querying backend provider registry...</p>
+        ) : providerStatuses && providerStatuses.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {providerStatuses.map((p) => (
+              <div
+                key={p.id}
+                className="p-3 rounded bg-[#17191D] border border-[#343840] space-y-1 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#F2F2F3] truncate">{p.displayName}</span>
+                  <span
+                    className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border shrink-0 ${
+                      p.state === 'available'
+                        ? 'bg-[#78B69A]/15 border-[#78B69A]/40 text-[#78B69A]'
+                        : 'bg-[#101114] border-[#343840] text-[#A3A6AD]'
+                    }`}
+                  >
+                    {p.state.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <p className="font-mono text-[10px] text-[#747982]">
+                  {p.supportedTypes.join(', ')} • {p.requiresCredentials ? (p.configured ? 'Key Configured' : 'Key Unset') : 'No Key Needed'}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[#A3A6AD] p-3 rounded bg-[#17191D] border border-[#343840]">
+            Backend provider status registry is currently unreachable; local deterministic engines and browser-side Pwned Passwords k-anonymity remain operational.
+          </p>
+        )}
       </div>
 
       {/* Session & Account */}

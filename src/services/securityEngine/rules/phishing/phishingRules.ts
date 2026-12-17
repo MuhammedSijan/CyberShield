@@ -60,13 +60,16 @@ export const SOCIAL_ENGINEERING_LURES = [
   /work\s*from\s*home.*(earn\s*(?:\$|₹|rs\.?)?\d+.*daily|telegram|whatsapp)/i,
   /share\s*(this\s*message\s*)?with\s*\d+\s*(friends|groups|chats)/i,
   /guaranteed\s*(daily\s*)?(returns|profit).*(telegram|whatsapp|trading)/i,
+  /(?:like|subscribe|rate\s*review).*(?:task|prepaid\s*task).*(?:telegram|whatsapp)/i,
+  /(?:earn|income|reward).*(?:daily|per\s*day).*(?:telegram|whatsapp).*(?:task|prepaid)/i,
 ];
 
 export const REGIONAL_INDIA_SCAM_PATTERNS = [
-  /(kyc|pan\s*card).*(suspend|block|expire|update\s*now|click)/i,
+  /(kyc|pan\s*card|khata|sim\s*card).*(suspend|block|band|expire|update\s*(?:now|karo)|click)/i,
   /electricity\s*(power|meter|bill).*(disconnect|cut\s*off).*(tonight|\d+\s*pm|helpline)/i,
   /(trai|cbi|ncb|enforcement\s*directorate|mumbai\s*police).*(digital\s*arrest|money\s*laundering|illegal\s*parcel|fedex)/i,
-  /(upi|gpay|phonepe|paytm).*(cashback|scratch\s*card|enter\s*pin\s*to\s*receive|reward\s*waiting)/i,
+  /(upi|gpay|phonepe|paytm).*(cashback|scratch\s*card|enter\s*pin\s*to\s*receive|reward\s*waiting|lottery\s*jeete)/i,
+  /(wedding\s*invitation|rto\s*challan|e-?challan|pm\s*kisan|bank\s*kyc).*(\.apk|download\s*apk|install\s*app)/i,
 ];
 
 export const TECH_SUPPORT_PATTERNS = [

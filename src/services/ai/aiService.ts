@@ -4,7 +4,7 @@ import type {
   ExternalVerificationInfo,
   SecurityAuditResult,
 } from '../securityEngine/types';
-import { mergeExternalVerification } from '../securityEngine/riskEngine';
+import { mergeExternalVerification, mergeProviderSignals } from '../securityEngine/riskEngine';
 import { generateLocalSecurityAdvisory } from '../securityEngine/advisoryEngine';
 import { sanitizeUrlForExternalLookup } from '../securityEngine/urlAnalyzer';
 import { inspectAndSanitizeUrlForExternal, redactSensitiveMessageContent } from './privacySanitizer';
@@ -14,6 +14,8 @@ import type {
   AiExplanationResult,
   ChatMessage,
   DomainIntelBackendResult,
+  NormalizedThreatSignal,
+  ProviderStatusSnapshot,
   ShieldAssistantResult,
   VtBackendResult,
 } from './aiTypes';
@@ -21,11 +23,13 @@ import type {
 interface ProxyWithVtResponse {
   vtResult: VtBackendResult;
   domainIntel?: DomainIntelBackendResult;
+  providerSignals?: NormalizedThreatSignal[];
   aiExplanation: AiExplanationResult;
 }
 
 interface ProxyExplanationOnlyResponse {
   aiExplanation: AiExplanationResult;
+  providerSignals?: NormalizedThreatSignal[];
 }
 
 const CALLABLE_OPTIONS = { timeout: 25_000 };
@@ -115,9 +119,29 @@ const fileProxy = httpsCallable<
 >(functions, 'analyzeFileProxy', CALLABLE_OPTIONS);
 
 const phishingProxy = httpsCallable<
-  { text: string; localSummary: { riskLevel: string; riskScore: number; findingTitles: string[] } },
+  {
+    text: string;
+    extractedUrls?: string[];
+    localSummary: { riskLevel: string; riskScore: number; findingTitles: string[] };
+  },
   ProxyExplanationOnlyResponse
 >(functions, 'analyzePhishingProxy', CALLABLE_OPTIONS);
+
+const unifiedThreatProxy = httpsCallable<
+  {
+    redactedMessagePreview?: string;
+    senderDomain?: string;
+    extractedUrls?: string[];
+    attachmentHashes?: string[];
+    localSummary: { riskLevel: string; riskScore: number; findingTitles: string[] };
+  },
+  { providerSignals?: NormalizedThreatSignal[]; aiExplanation: AiExplanationResult }
+>(functions, 'analyzeUnifiedThreatProxy', CALLABLE_OPTIONS);
+
+const providerStatusProxy = httpsCallable<
+  Record<string, never>,
+  { providers: ProviderStatusSnapshot[]; timestamp: string }
+>(functions, 'getProviderStatusProxy', CALLABLE_OPTIONS);
 
 const passwordProxy = httpsCallable<
   {
@@ -257,9 +281,12 @@ export const aiService = {
             );
           }
         }
+        const finalAudit = Array.isArray(response.data.providerSignals) && response.data.providerSignals.length > 0
+          ? mergeProviderSignals(merged, response.data.providerSignals)
+          : merged;
         return {
-          audit: merged,
-          aiExplanation: response.data.aiExplanation || buildFallbackExplanation(merged),
+          audit: finalAudit,
+          aiExplanation: response.data.aiExplanation || buildFallbackExplanation(finalAudit),
         };
       }
     } catch (err) {
@@ -308,7 +335,16 @@ export const aiService = {
         },
       }, 1);
       if (response?.data?.vtResult) {
-        const merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
+        let merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
+        if (response.data.domainIntel) {
+          merged.rawDetails = {
+            ...(merged.rawDetails || {}),
+            domainIntel: response.data.domainIntel,
+          };
+        }
+        if (Array.isArray(response.data.providerSignals) && response.data.providerSignals.length > 0) {
+          merged = mergeProviderSignals(merged, response.data.providerSignals);
+        }
         return {
           audit: merged,
           aiExplanation: response.data.aiExplanation || buildFallbackExplanation(merged),
@@ -367,7 +403,10 @@ export const aiService = {
         },
       }, 1);
       if (response?.data?.vtResult) {
-        const merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
+        let merged = mergeExternalVerification(localAudit, mapVtToExternalInfo(response.data.vtResult));
+        if (Array.isArray(response.data.providerSignals) && response.data.providerSignals.length > 0) {
+          merged = mergeProviderSignals(merged, response.data.providerSignals);
+        }
         return {
           audit: merged,
           aiExplanation: response.data.aiExplanation || buildFallbackExplanation(merged),
@@ -392,16 +431,19 @@ export const aiService = {
   },
 
   /**
-   * Requests contextual AI explanation for phishing analysis without altering deterministic risk score.
+   * Requests contextual AI explanation for phishing analysis without altering deterministic risk score,
+   * optionally enriching consented sanitized extracted URLs against external feeds.
    */
   explainPhishingAudit: async (
     text: string,
-    localAudit: SecurityAuditResult
-  ): Promise<AiExplanationResult> => {
+    localAudit: SecurityAuditResult,
+    sanitizedExtractedUrls?: string[]
+  ): Promise<AiExplanationResult & { providerSignals?: NormalizedThreatSignal[] }> => {
     try {
       const { redactedText } = redactSensitiveMessageContent(text);
       const response = await callWithBoundedRetry(phishingProxy, {
         text: redactedText.slice(0, 8000),
+        ...(sanitizedExtractedUrls?.length ? { extractedUrls: sanitizedExtractedUrls.slice(0, 3) } : {}),
         localSummary: {
           riskLevel: localAudit.riskLevel,
           riskScore: localAudit.riskScore,
@@ -409,12 +451,86 @@ export const aiService = {
         },
       }, 1);
       if (response?.data?.aiExplanation) {
-        return response.data.aiExplanation;
+        return {
+          ...response.data.aiExplanation,
+          providerSignals: response.data.providerSignals,
+        };
       }
     } catch (err) {
       console.warn('Phishing AI explanation unavailable:', err);
     }
     return buildFallbackExplanation(localAudit);
+  },
+
+  /**
+   * Unified Threat Investigation: correlates redacted message excerpt, sanitized extracted URLs,
+   * optional sender domain DNS/RDAP, and optional attachment SHA-256 hashes under explicit consent.
+   */
+  runUnifiedThreatInvestigation: async (
+    input: {
+      rawMessageText: string;
+      senderDomain?: string;
+      extractedUrls?: string[];
+      attachmentHashes?: string[];
+    },
+    localAudit: SecurityAuditResult
+  ): Promise<{ audit: SecurityAuditResult; aiExplanation: AiExplanationResult }> => {
+    const { redactedText } = redactSensitiveMessageContent(input.rawMessageText || '');
+    const sanitizedUrls = (input.extractedUrls || [])
+      .map((u) => inspectAndSanitizeUrlForExternal(u).sanitizedUrl)
+      .filter((u) => /^https?:\/\//i.test(u))
+      .slice(0, 3);
+    const validHashes = (input.attachmentHashes || [])
+      .filter((h) => /^[a-fA-F0-9]{64}$/.test(h.trim()))
+      .slice(0, 2);
+
+    try {
+      const response = await callWithBoundedRetry(
+        unifiedThreatProxy,
+        {
+          redactedMessagePreview: redactedText.slice(0, 4000),
+          senderDomain: input.senderDomain?.trim().slice(0, 253) || undefined,
+          extractedUrls: sanitizedUrls,
+          attachmentHashes: validHashes,
+          localSummary: {
+            riskLevel: localAudit.riskLevel,
+            riskScore: localAudit.riskScore,
+            findingTitles: localAudit.findings.map((f) => f.title),
+          },
+        },
+        1
+      );
+      if (response?.data) {
+        const merged = mergeProviderSignals(localAudit, response.data.providerSignals || []);
+        return {
+          audit: merged,
+          aiExplanation: response.data.aiExplanation || buildFallbackExplanation(merged),
+        };
+      }
+    } catch (err) {
+      console.warn('Unified threat backend enrichment unavailable:', err);
+    }
+
+    return {
+      audit: localAudit,
+      aiExplanation: buildFallbackExplanation(
+        localAudit,
+        'External multi-provider enrichment is currently unavailable; showing local unified investigation results.'
+      ),
+    };
+  },
+
+  /**
+   * Queries authenticated backend registry for non-secret provider availability metadata.
+   */
+  getProviderStatuses: async (): Promise<ProviderStatusSnapshot[] | null> => {
+    try {
+      const res = await callWithBoundedRetry(providerStatusProxy, {}, 1);
+      return Array.isArray(res?.data?.providers) ? res.data.providers : null;
+    } catch (err) {
+      console.warn('Provider status lookup unavailable:', err);
+      return null;
+    }
   },
 
   /**
