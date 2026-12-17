@@ -46,7 +46,9 @@ function mapZxcvbnScoreToLabel(score: 0 | 1 | 2 | 3 | 4): PasswordStrengthLabel 
 
 function formatCrackTime(entry?: { base: number | null; display: string }): string {
   if (!entry) return 'Unknown';
-  return entry.base !== null ? `${entry.base} ${entry.display}` : entry.display;
+  const display = entry.display?.trim();
+  if (display) return display;
+  return entry.base !== null ? String(entry.base) : 'Unknown';
 }
 
 function estimateBasicCharsetEntropy(pwd: string): number {

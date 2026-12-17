@@ -69,7 +69,7 @@ export function analyzePhishingMessage(rawText: string): SecurityAuditResult {
 
   const emailMeta = parseRawEmailContent(text);
   const bodyForScan = emailMeta.bodyText;
-  const normalizedNoZeroWidth = bodyForScan.replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
+  const normalizedNoZeroWidth = bodyForScan.replace(/(?:\u200B|\u200C|\u200D|\uFEFF)/g, '');
   const zeroWidthCount = bodyForScan.length - normalizedNoZeroWidth.length;
 
   const summarySource = emailMeta.subject ? `EML: ${emailMeta.subject}` : normalizedNoZeroWidth;

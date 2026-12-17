@@ -108,14 +108,20 @@ try {
 
   if (typeof window !== 'undefined' && isFirebaseConfigured && !emulatorRequested) {
     try {
-      if (import.meta.env.DEV) {
+      const devDebugToken = import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim();
+      if (import.meta.env.DEV && devDebugToken && !isPlaceholderConfigValue(devDebugToken)) {
         (self as typeof self & {
           FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string;
-        }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+        }).FIREBASE_APPCHECK_DEBUG_TOKEN = devDebugToken;
       }
 
       const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY?.trim();
-      if (recaptchaSiteKey && !isPlaceholderConfigValue(recaptchaSiteKey)) {
+      const shouldInitAppCheck =
+        recaptchaSiteKey &&
+        !isPlaceholderConfigValue(recaptchaSiteKey) &&
+        (!import.meta.env.DEV || (devDebugToken && !isPlaceholderConfigValue(devDebugToken)));
+
+      if (shouldInitAppCheck) {
         initializeAppCheck(app, {
           provider: new ReCaptchaV3Provider(recaptchaSiteKey),
           isTokenAutoRefreshEnabled: true,
@@ -124,7 +130,7 @@ try {
         firebaseStatus.appCheckEnabled = true;
       } else if (import.meta.env.DEV) {
         console.info(
-          'Firebase App Check: VITE_RECAPTCHA_SITE_KEY is not configured; skipping App Check initialization.'
+          'Firebase App Check: skipping dev App Check initialization (no VITE_FIREBASE_APPCHECK_DEBUG_TOKEN set).'
         );
       }
     } catch (error) {

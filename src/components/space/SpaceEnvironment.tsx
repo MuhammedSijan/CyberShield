@@ -199,17 +199,21 @@ export const OrbitalReconVisual: React.FC<{
     <div
       className={`relative w-full h-full pointer-events-none select-none overflow-hidden ${className}`}
       aria-hidden="true"
-      style={{
-        WebkitMaskImage:
-          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.96) 94%, rgba(0,0,0,0) 100%)',
-        maskImage:
-          'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.96) 94%, rgba(0,0,0,0) 100%)',
-      }}
+      style={
+        fitMode === 'meet'
+          ? undefined
+          : {
+              WebkitMaskImage:
+                'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.96) 94%, rgba(0,0,0,0) 100%)',
+              maskImage:
+                'linear-gradient(to right, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.65) 24%, rgba(0,0,0,1) 50%, rgba(0,0,0,0.96) 94%, rgba(0,0,0,0) 100%)',
+            }
+      }
     >
       <StarfieldLayer className="absolute inset-0 opacity-70" />
 
       <svg
-        viewBox={fitMode === 'meet' ? '260 55 720 460' : '0 0 1120 560'}
+        viewBox={fitMode === 'meet' ? '310 65 650 455' : '0 0 1120 560'}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         preserveAspectRatio={fitMode === 'meet' ? 'xMidYMid meet' : 'xMidYMid slice'}
@@ -245,7 +249,7 @@ export const OrbitalReconVisual: React.FC<{
             <stop offset="100%" stopColor="#101114" stopOpacity="0" />
           </linearGradient>
 
-          <linearGradient id="reconEdgeFadeBottom" x1="0" y1="430" x2="0" y2="560" gradientUnits="userSpaceOnUse">
+          <linearGradient id="reconEdgeFadeBottom" x1="0" y1="465" x2="0" y2="560" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#101114" stopOpacity="0" />
             <stop offset="100%" stopColor="#101114" stopOpacity="1" />
           </linearGradient>
@@ -307,6 +311,7 @@ export const OrbitalReconVisual: React.FC<{
           >
             {/* Diagonal Scanning Beam anchored strictly at dish emitter tip (0, 18) */}
             <motion.polygon
+              data-testid="orbital-satellite-beam"
               points="-4,16 -565,318 -365,404 6,19"
               fill="url(#satelliteSweepBeam)"
               animate={prefersReduced ? undefined : { opacity: [0.78, 1, 0.78] }}

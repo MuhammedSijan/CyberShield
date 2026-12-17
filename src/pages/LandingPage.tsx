@@ -179,7 +179,7 @@ export const LandingPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#101114] text-[#F2F2F3] relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#101114] text-[#F2F2F3] relative overflow-x-clip">
       {/* MINIMAL STICKY SPACE HEADER */}
       <header className="sticky top-0 z-30 border-b border-[#343840]/80 bg-[#101114]/90 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
@@ -205,13 +205,13 @@ export const LandingPage: React.FC = () => {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <LandingAccountMenu />
 
             <button
               type="button"
               onClick={handleOpenSecurityHub}
-              className="h-9 px-4 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-2.5 sm:px-4 rounded bg-[#F2F2F3] hover:bg-white text-[#101114] text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <span>Security Hub</span>
               <ArrowRight className="h-3.5 w-3.5" />

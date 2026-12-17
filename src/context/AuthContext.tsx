@@ -157,6 +157,8 @@ export function getFriendlyAuthError(error: unknown): string {
         return `This domain (${host}) is not listed under Firebase Authentication Authorized Domains.`;
       case 'auth/operation-not-allowed':
         return 'This sign-in provider is not enabled in Firebase Console (Authentication -> Sign-in method).';
+      case 'auth/admin-restricted-operation':
+        return 'Temporary guest sessions are currently disabled for this Firebase project. Please sign in with Email or Google.';
       case 'auth/network-request-failed':
         return 'Network error while reaching Firebase Authentication. Check connectivity or local emulator status.';
       case 'auth/internal-error':
@@ -173,6 +175,13 @@ export function getFriendlyAuthError(error: unknown): string {
     }
   }
   return err?.message || 'An unexpected error occurred.';
+}
+
+function settleWithinMs(promise: Promise<unknown>, ms = 800): Promise<void> {
+  return Promise.race([
+    promise.then(() => undefined).catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  ]);
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -474,7 +483,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       setSessionStartTime(Date.now());
-      await ensureUserDocuments(cred.user, { rememberLogin: rememberMe });
+      await settleWithinMs(ensureUserDocuments(cred.user, { rememberLogin: rememberMe }));
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
@@ -511,12 +520,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }).catch(() => undefined);
 
       setSessionStartTime(Date.now());
-      await ensureUserDocuments(cred.user, {
+      setUser({
+        ...buildFallbackUser(cred.user),
         firstName,
         lastName,
+        displayName: `${firstName} ${lastName}`.trim(),
         provider: 'password',
-        rememberLogin: true,
       });
+      await settleWithinMs(
+        ensureUserDocuments(cred.user, {
+          firstName,
+          lastName,
+          provider: 'password',
+          rememberLogin: true,
+        })
+      );
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
@@ -539,7 +557,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setPersistence(auth, browserLocalPersistence);
       const result = await signInWithPopup(auth, provider);
       setSessionStartTime(Date.now());
-      await ensureUserDocuments(result.user, { provider: 'google.com' });
+      await settleWithinMs(ensureUserDocuments(result.user, { provider: 'google.com' }));
       return 'authenticated';
     } catch (err) {
       const code = (err as { code?: string })?.code;
@@ -576,12 +594,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setPersistence(auth, browserSessionPersistence);
       const result = await signInAnonymously(auth);
       setSessionStartTime(Date.now());
-      await ensureUserDocuments(result.user, {
-        firstName: 'Guest',
-        lastName: 'Analyst',
-        provider: 'anonymous',
-        rememberLogin: false,
-      });
+      await settleWithinMs(
+        ensureUserDocuments(result.user, {
+          firstName: 'Guest',
+          lastName: 'Analyst',
+          provider: 'anonymous',
+          rememberLogin: false,
+        })
+      );
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
@@ -597,14 +617,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (currentUser?.isAnonymous) {
         try {
           const uid = currentUser.uid;
-          const historyColRef = collection(db, 'users', uid, 'history');
-          const snapshot = await getDocs(historyColRef);
-          await Promise.all(snapshot.docs.map((d) => deleteDoc(d.ref)));
-          await Promise.all([
-            deleteDoc(doc(db, 'users', uid, 'profile', 'details')).catch(() => undefined),
-            deleteDoc(doc(db, 'users', uid, 'settings', 'preferences')).catch(() => undefined),
-            deleteDoc(doc(db, 'users', uid, 'stats', 'securityScore')).catch(() => undefined),
-          ]);
+          await settleWithinMs(
+            (async () => {
+              const historyColRef = collection(db, 'users', uid, 'history');
+              const snapshot = await getDocs(historyColRef);
+              await Promise.all(snapshot.docs.map((d) => deleteDoc(d.ref)));
+              await Promise.all([
+                deleteDoc(doc(db, 'users', uid, 'profile', 'details')).catch(() => undefined),
+                deleteDoc(doc(db, 'users', uid, 'settings', 'preferences')).catch(() => undefined),
+                deleteDoc(doc(db, 'users', uid, 'stats', 'securityScore')).catch(() => undefined),
+              ]);
+            })(),
+            2000
+          );
           await currentUser.delete().catch(() => undefined);
         } catch (cleanupErr) {
           console.warn('Guest session cleanup warning:', cleanupErr);

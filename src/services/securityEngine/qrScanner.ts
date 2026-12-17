@@ -115,9 +115,19 @@ function parseUpiFields(raw: string): Record<string, string> {
   return meta;
 }
 
+function hasDisallowedControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if ((code >= 0x00 && code <= 0x08) || (code >= 0x0e && code <= 0x1f)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function categorizeQrPayload(content: string): DecodedQrPayload {
   const trimmed = content.trim();
-  if (!trimmed || /[\x00-\x08\x0E-\x1F]/.test(trimmed)) {
+  if (!trimmed || hasDisallowedControlChars(trimmed)) {
     return { payloadType: 'unknown', rawContent: trimmed };
   }
 

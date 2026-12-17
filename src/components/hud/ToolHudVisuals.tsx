@@ -235,7 +235,13 @@ export const KeyspaceGeneratorVisual: React.FC<{
   strengthLabel: string;
 }> = ({ length, entropyBits, strengthLabel }) => {
   const pct = Math.min(100, Math.round((entropyBits / 128) * 100));
-  const color = entropyBits >= 75 ? '#78B69A' : entropyBits >= 55 ? '#D9B16F' : '#D97878';
+  const normalizedLabel = strengthLabel.toLowerCase();
+  const color =
+    normalizedLabel === 'very strong' || normalizedLabel === 'strong' || entropyBits >= 75
+      ? '#78B69A'
+      : normalizedLabel === 'fair' || entropyBits >= 50
+        ? '#D9B16F'
+        : '#D97878';
 
   return (
     <div className="cs-hud-frame rounded p-4 bg-[#14161A] space-y-3">
