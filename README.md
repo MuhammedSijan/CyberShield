@@ -28,7 +28,7 @@ Firebase Cloud Functions (`functions/src/`)
  └── analyzePhishingProxy / advisoryProxy / explainPasswordProxy (Metadata Only)
 ```
 
-For full library, license, rule versioning, and external dataset details, see [`DATASETS.md`](./DATASETS.md).
+For full library, license, rule versioning, and external dataset details, see [`DATASETS.md`](./DATASETS.md). For step-by-step API registration, Firebase secrets, and provider architecture details, see [`docs/API_INTEGRATION_GUIDE.md`](./docs/API_INTEGRATION_GUIDE.md).
 
 ---
 
