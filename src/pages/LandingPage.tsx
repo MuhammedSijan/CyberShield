@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
@@ -29,8 +29,6 @@ import {
   StarfieldLayer,
 } from '../components/space/SpaceEnvironment';
 
-const INTRO_SESSION_KEY = 'cs_space_intro_v3';
-
 export const LandingPage: React.FC = () => {
   const { isAuthenticated, guestMode, logout } = useAuth();
   const { showToast } = useToast();
@@ -40,34 +38,7 @@ export const LandingPage: React.FC = () => {
     typeof window !== 'undefined' && localStorage.getItem('cfg_motion') === 'true';
   const effectiveReducedMotion = Boolean(prefersReducedMotion || appReducedMotion);
 
-  const [showIntro, setShowIntro] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const seen = sessionStorage.getItem(INTRO_SESSION_KEY) === 'true';
-    const userReduced = localStorage.getItem('cfg_motion') === 'true';
-    return !seen && !userReduced;
-  });
-  const [introExiting, setIntroExiting] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    if (!showIntro) return;
-    if (effectiveReducedMotion) {
-      sessionStorage.setItem(INTRO_SESSION_KEY, 'true');
-      setShowIntro(false);
-      return;
-    }
-
-    const fadeTimer = setTimeout(() => setIntroExiting(true), 1500);
-    const doneTimer = setTimeout(() => {
-      sessionStorage.setItem(INTRO_SESSION_KEY, 'true');
-      setShowIntro(false);
-    }, 2200);
-
-    return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(doneTimer);
-    };
-  }, [showIntro, effectiveReducedMotion]);
 
   const handleOpenSecurityHub = () => {
     setMobileMenuOpen(false);
@@ -207,55 +178,6 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#101114] text-[#F2F2F3] relative overflow-x-hidden">
-      {/* OPENING SCREEN — REFERENCE IMAGE 1 PLANETARY INTRODUCTION */}
-      <AnimatePresence>
-        {showIntro && (
-          <motion.div
-            key="cybershield-space-intro"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5, ease: 'easeInOut' }}
-            className="fixed inset-0 z-50 bg-[#101114] flex flex-col items-center justify-center overflow-hidden"
-          >
-            <StarfieldLayer className="absolute inset-0 opacity-90" />
-
-            {/* Curved Planetary Horizon along bottom viewport */}
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              animate={introExiting ? { opacity: 0.2, y: 12, scale: 1.03 } : { opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
-              className="absolute inset-x-0 bottom-0 h-[48vh] min-h-[260px]"
-            >
-              <PlanetaryHorizonVisual className="w-full h-full" />
-            </motion.div>
-
-            {/* Central Emblem + Rotating Orbital Rings above Horizon */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 8 }}
-              animate={introExiting ? { opacity: 0, scale: 0.96, y: -10 } : { opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.65, ease: 'easeOut' }}
-              className="relative z-10 flex flex-col items-center text-center -mt-20 px-6"
-            >
-              <div className="relative flex items-center justify-center mb-5">
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
-                  className="absolute h-36 w-36 rounded-full border border-dashed border-[#A8A0C8]/35 pointer-events-none"
-                />
-                <CyberShieldLogo size="hero" />
-              </div>
-
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[0.26em] uppercase text-[#F2F2F3]">
-                CYBER<span className="text-[#A8A0C8]">SHIELD</span>
-              </h1>
-              <p className="font-mono text-[11px] tracking-[0.24em] uppercase text-[#747982] mt-2.5">
-                ORBITAL SECURITY OPERATIONS
-              </p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* MINIMAL STICKY SPACE HEADER */}
       <header className="sticky top-0 z-30 border-b border-[#343840]/80 bg-[#101114]/90 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">

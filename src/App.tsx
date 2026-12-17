@@ -1,9 +1,16 @@
-import { Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastProvider } from './hooks/useToast';
 import { SecurityProvider } from './context/SecurityContext';
 import { AuthProvider } from './context/AuthContext';
 import { AuthGuard } from './components/common/AuthGuard';
+import {
+  CyberShieldSplash,
+  GOOGLE_REDIRECT_SESSION_KEY,
+  readReducedMotionPreference,
+  shouldDisplayInitialSplash,
+  SPLASH_SESSION_KEY,
+} from './components/common/CyberShieldSplash';
 import { MainLayout } from './layouts/MainLayout';
 
 import { LandingPage } from './pages/LandingPage';
@@ -33,50 +40,93 @@ const PageLoader = () => (
   </div>
 );
 
+function AppShell() {
+  const location = useLocation();
+  const [splashVisible, setSplashVisible] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return shouldDisplayInitialSplash({
+      pathname: window.location.pathname,
+      hasSeenInSession: window.sessionStorage?.getItem(SPLASH_SESSION_KEY) === 'true',
+      reducedMotion: readReducedMotionPreference(),
+      googleRedirectPending: window.sessionStorage?.getItem(GOOGLE_REDIRECT_SESSION_KEY) === 'true',
+    });
+  });
+  const [revealContent, setRevealContent] = useState<boolean>(() => !splashVisible);
+
+  // Immediately dismiss splash if user navigates away during entry (e.g. direct deep link)
+  useEffect(() => {
+    if (splashVisible && location.pathname !== '/') {
+      window.sessionStorage?.setItem(SPLASH_SESSION_KEY, 'true');
+      setSplashVisible(false);
+      setRevealContent(true);
+    }
+  }, [location.pathname, splashVisible]);
+
+  const handleBeginExit = useCallback(() => {
+    setRevealContent(true);
+  }, []);
+
+  const handleSplashComplete = useCallback(() => {
+    setRevealContent(true);
+    setSplashVisible(false);
+  }, []);
+
+  return (
+    <>
+      {splashVisible && (
+        <CyberShieldSplash onBeginExit={handleBeginExit} onComplete={handleSplashComplete} />
+      )}
+      <div className={revealContent ? 'opacity-100 transition-opacity duration-300' : 'opacity-0 pointer-events-none'}>
+        <Routes>
+          {/* Public Entry & Authentication Routes */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/auth" element={<Auth />} />
+
+          {/* Authenticated Platform Routes (10 Core Destinations + Profile & Settings) */}
+          <Route
+            path="/*"
+            element={
+              <AuthGuard>
+                <MainLayout>
+                  <Suspense fallback={<PageLoader />}>
+                    <Routes>
+                      <Route path="/hub" element={<SecurityHub />} />
+                      <Route path="/url-analyzer" element={<UrlAnalyzer />} />
+                      <Route path="/phishing-detector" element={<PhishingDetector />} />
+                      <Route path="/qr-scanner" element={<QrScanner />} />
+                      <Route path="/file-analyzer" element={<FileSafetyAnalyzer />} />
+                      <Route path="/password-checker" element={<PasswordChecker />} />
+                      <Route path="/password-generator" element={<PasswordGenerator />} />
+                      <Route path="/secret-detector" element={<SecretDetector />} />
+                      <Route path="/shield-ai" element={<ShieldAI />} />
+                      <Route path="/reports" element={<SecurityReports />} />
+                      <Route path="/profile" element={<Profile />} />
+                      <Route path="/settings" element={<Settings />} />
+
+                      {/* Legacy route redirects */}
+                      <Route path="/home" element={<Navigate to="/hub" replace />} />
+                      <Route path="/dashboard" element={<Navigate to="/reports" replace />} />
+
+                      <Route path="*" element={<NotFound />} />
+                    </Routes>
+                  </Suspense>
+                </MainLayout>
+              </AuthGuard>
+            }
+          />
+        </Routes>
+      </div>
+    </>
+  );
+}
+
 function App() {
   return (
     <ToastProvider>
       <AuthProvider>
         <SecurityProvider>
           <Router>
-            <Routes>
-              {/* Public Entry & Authentication Routes */}
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/auth" element={<Auth />} />
-
-              {/* Authenticated Platform Routes (10 Core Destinations + Profile & Settings) */}
-              <Route
-                path="/*"
-                element={
-                  <AuthGuard>
-                    <MainLayout>
-                      <Suspense fallback={<PageLoader />}>
-                        <Routes>
-                          <Route path="/hub" element={<SecurityHub />} />
-                          <Route path="/url-analyzer" element={<UrlAnalyzer />} />
-                          <Route path="/phishing-detector" element={<PhishingDetector />} />
-                          <Route path="/qr-scanner" element={<QrScanner />} />
-                          <Route path="/file-analyzer" element={<FileSafetyAnalyzer />} />
-                          <Route path="/password-checker" element={<PasswordChecker />} />
-                          <Route path="/password-generator" element={<PasswordGenerator />} />
-                          <Route path="/secret-detector" element={<SecretDetector />} />
-                          <Route path="/shield-ai" element={<ShieldAI />} />
-                          <Route path="/reports" element={<SecurityReports />} />
-                          <Route path="/profile" element={<Profile />} />
-                          <Route path="/settings" element={<Settings />} />
-
-                          {/* Legacy route redirects */}
-                          <Route path="/home" element={<Navigate to="/hub" replace />} />
-                          <Route path="/dashboard" element={<Navigate to="/reports" replace />} />
-
-                          <Route path="*" element={<NotFound />} />
-                        </Routes>
-                      </Suspense>
-                    </MainLayout>
-                  </AuthGuard>
-                }
-              />
-            </Routes>
+            <AppShell />
           </Router>
         </SecurityProvider>
       </AuthProvider>

@@ -5,8 +5,15 @@ export interface DomainIntelResult {
   sanitizedUrl: string;
   dnsResolved?: boolean;
   resolvedIps?: string[];
+  ipv6Addresses?: string[];
+  cnameRecords?: string[];
+  mxRecords?: string[];
+  txtRecords?: string[];
   registrar?: string;
   registrationDate?: string;
+  expirationDate?: string;
+  rdapStatuses?: string[];
+  nameservers?: string[];
   ssrfBlocked?: boolean;
   ssrfReason?: string;
   note: string;
@@ -151,6 +158,62 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 3500): Promise<unkn
   }
 }
 
+const RDAP_BOOTSTRAP_URL = "https://data.iana.org/rdap/dns.json";
+let cachedBootstrapServices: Array<[string[], string[]]> | null = null;
+let bootstrapExpiresAt = 0;
+
+async function resolveRdapServerForDomain(apex: string): Promise<string> {
+  const tld = apex.split(".").pop()?.toLowerCase() || "";
+  if (!tld) return "https://rdap.org";
+
+  if (!cachedBootstrapServices || Date.now() > bootstrapExpiresAt) {
+    try {
+      const data = (await fetchJsonWithTimeout(RDAP_BOOTSTRAP_URL, 3000)) as {
+        services?: Array<[string[], string[]]>;
+      } | null;
+      if (Array.isArray(data?.services)) {
+        cachedBootstrapServices = data.services;
+        bootstrapExpiresAt = Date.now() + 3600 * 1000;
+      }
+    } catch {
+      // Fallback safely to rdap.org aggregator
+    }
+  }
+
+  if (cachedBootstrapServices) {
+    for (const [tlds, urls] of cachedBootstrapServices) {
+      if (tlds.some((t) => t.toLowerCase() === tld) && urls.length > 0) {
+        const httpsUrl = urls.find((u) => u.startsWith("https://")) || urls[0];
+        return httpsUrl.replace(/\/+$/, "");
+      }
+    }
+  }
+  return "https://rdap.org";
+}
+
+async function queryDohRecord(hostname: string, type: string): Promise<string[]> {
+  try {
+    const res = (await fetchJsonWithTimeout(
+      `https://dns.google/resolve?name=${encodeURIComponent(hostname)}&type=${encodeURIComponent(type)}`,
+      3000
+    )) as { Status?: number; Answer?: Array<{ type?: number; data?: string }> } | null;
+    if (!res || res.Status !== 0 || !Array.isArray(res.Answer)) return [];
+    const expectedTypeCode: Record<string, number> = {
+      A: 1,
+      CNAME: 5,
+      MX: 15,
+      TXT: 16,
+      AAAA: 28,
+    };
+    const code = expectedTypeCode[type];
+    return res.Answer.filter((a) => (!code || a.type === code) && typeof a.data === "string")
+      .map((a) => String(a.data).replace(/^"|"$/g, "").trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function lookupDomainIntelligence(rawUrl: string): Promise<DomainIntelResult> {
   const sanitizedUrl = sanitizeUrlForExternal(rawUrl);
   let parsed: URL;
@@ -191,49 +254,73 @@ export async function lookupDomainIntelligence(rawUrl: string): Promise<DomainIn
   const isRawIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(":");
   let dnsResolved = isRawIp;
   const resolvedIps: string[] = isRawIp ? [hostname] : [];
+  let ipv6Addresses: string[] = [];
+  let cnameRecords: string[] = [];
+  let mxRecords: string[] = [];
+  let txtRecords: string[] = [];
 
   if (!isRawIp) {
-    try {
-      const dnsData = (await fetchJsonWithTimeout(
-        `https://dns.google/resolve?name=${encodeURIComponent(hostname)}&type=A`,
-        3000
-      )) as { Status?: number; Answer?: Array<{ type?: number; data?: string }> } | null;
+    const apex = extractApexCandidate(hostname);
+    const [aRecords, aaaaRecords, cnameList, mxList, txtList] = await Promise.all([
+      queryDohRecord(hostname, "A"),
+      queryDohRecord(hostname, "AAAA"),
+      queryDohRecord(hostname, "CNAME"),
+      queryDohRecord(apex, "MX"),
+      queryDohRecord(apex, "TXT"),
+    ]);
 
-      if (dnsData && dnsData.Status === 0 && Array.isArray(dnsData.Answer)) {
-        const aRecords = dnsData.Answer.filter((a) => a.type === 1 && typeof a.data === "string").map(
-          (a) => String(a.data)
-        );
-        for (const ip of aRecords) {
-          if (isPrivateOrReservedIp(ip)) {
-            return {
-              status: "blocked_ssrf",
-              sanitizedUrl,
-              dnsResolved: true,
-              resolvedIps: aRecords.slice(0, 3),
-              ssrfBlocked: true,
-              ssrfReason: "DNS A-record resolved to private/reserved IP space (DNS rebinding safeguard)",
-              note: "DNS resolution returned a private/reserved IP address; further inspection halted.",
-            };
-          }
-          resolvedIps.push(ip);
-        }
-        dnsResolved = resolvedIps.length > 0;
+    for (const ip of aRecords) {
+      if (isPrivateOrReservedIp(ip)) {
+        return {
+          status: "blocked_ssrf",
+          sanitizedUrl,
+          dnsResolved: true,
+          resolvedIps: aRecords.slice(0, 3),
+          ssrfBlocked: true,
+          ssrfReason: "DNS A-record resolved to private/reserved IP space (DNS rebinding safeguard)",
+          note: "DNS resolution returned a private/reserved IP address; further inspection halted.",
+        };
       }
-    } catch (err) {
-      logger.warn("DoH lookup failed:", err);
+      resolvedIps.push(ip);
     }
+
+    for (const ip6 of aaaaRecords) {
+      if (isPrivateOrReservedIp(ip6)) {
+        return {
+          status: "blocked_ssrf",
+          sanitizedUrl,
+          dnsResolved: true,
+          ipv6Addresses: aaaaRecords.slice(0, 3),
+          ssrfBlocked: true,
+          ssrfReason: "DNS AAAA-record resolved to loopback/private IPv6 space (DNS rebinding safeguard)",
+          note: "DNS resolution returned a reserved IPv6 address; further inspection halted.",
+        };
+      }
+    }
+
+    ipv6Addresses = aaaaRecords.slice(0, 4);
+    cnameRecords = cnameList.slice(0, 4);
+    mxRecords = mxList.slice(0, 5);
+    txtRecords = txtList.slice(0, 5);
+    dnsResolved = resolvedIps.length > 0 || ipv6Addresses.length > 0 || cnameRecords.length > 0;
   }
 
   let registrar: string | undefined;
   let registrationDate: string | undefined;
+  let expirationDate: string | undefined;
+  let rdapStatuses: string[] = [];
+  let nameservers: string[] = [];
 
   if (!isRawIp) {
     try {
       const apex = extractApexCandidate(hostname);
+      const rdapBase = await resolveRdapServerForDomain(apex);
       const rdapData = (await fetchJsonWithTimeout(
-        `https://rdap.org/domain/${encodeURIComponent(apex)}`,
-        3500
+        `${rdapBase}/domain/${encodeURIComponent(apex)}`,
+        4000
       )) as {
+        status?: string[];
+        nameservers?: Array<{ ldhName?: string }>;
         events?: Array<{ eventAction?: string; eventDate?: string }>;
         entities?: Array<{ roles?: string[]; vcardArray?: unknown[] }>;
       } | null;
@@ -244,6 +331,23 @@ export async function lookupDomainIntelligence(rawUrl: string): Promise<DomainIn
         );
         if (regEvent?.eventDate) {
           registrationDate = regEvent.eventDate.split("T")[0];
+        }
+
+        const expEvent = rdapData.events?.find(
+          (e) => e.eventAction === "expiration" && typeof e.eventDate === "string"
+        );
+        if (expEvent?.eventDate) {
+          expirationDate = expEvent.eventDate.split("T")[0];
+        }
+
+        if (Array.isArray(rdapData.status)) {
+          rdapStatuses = rdapData.status.slice(0, 6).map(String);
+        }
+        if (Array.isArray(rdapData.nameservers)) {
+          nameservers = rdapData.nameservers
+            .map((n) => n.ldhName)
+            .filter((s): s is string => typeof s === "string" && s.length > 0)
+            .slice(0, 4);
         }
 
         const registrarEntity = rdapData.entities?.find(
@@ -262,16 +366,18 @@ export async function lookupDomainIntelligence(rawUrl: string): Promise<DomainIn
     }
   }
 
-  if (!dnsResolved && !registrationDate && !registrar) {
+  if (!dnsResolved && !registrationDate && !registrar && mxRecords.length === 0) {
     return {
       status: "unavailable",
       sanitizedUrl,
-      note: "DNS/RDAP telemetry was unavailable or timed out.",
+      note: "DNS/RDAP telemetry was unavailable or domain record does not resolve.",
     };
   }
 
   const summaryParts: string[] = [];
   if (dnsResolved && resolvedIps.length > 0) summaryParts.push(`DNS A=${resolvedIps[0]}`);
+  if (ipv6Addresses.length > 0) summaryParts.push(`AAAA=${ipv6Addresses[0]}`);
+  if (mxRecords.length > 0) summaryParts.push(`MX=${mxRecords.length}`);
   if (registrationDate) summaryParts.push(`Registered=${registrationDate}`);
   if (registrar) summaryParts.push(`Registrar=${registrar}`);
 
@@ -280,8 +386,15 @@ export async function lookupDomainIntelligence(rawUrl: string): Promise<DomainIn
     sanitizedUrl,
     dnsResolved,
     resolvedIps: resolvedIps.slice(0, 3),
+    ipv6Addresses: ipv6Addresses.length ? ipv6Addresses : undefined,
+    cnameRecords: cnameRecords.length ? cnameRecords : undefined,
+    mxRecords: mxRecords.length ? mxRecords : undefined,
+    txtRecords: txtRecords.length ? txtRecords : undefined,
     registrar,
     registrationDate,
+    expirationDate,
+    rdapStatuses: rdapStatuses.length ? rdapStatuses : undefined,
+    nameservers: nameservers.length ? nameservers : undefined,
     ssrfBlocked: false,
     note: summaryParts.length > 0 ? summaryParts.join(" | ") : "External domain check completed.",
   };

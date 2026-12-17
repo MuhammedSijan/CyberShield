@@ -5,3 +5,5 @@ export { analyzeQrProxy } from "./qr";
 export { explainPasswordProxy } from "./password";
 export { securityAdvisoryProxy } from "./advisory";
 export { shieldAssistantProxy } from "./assistant";
+export { getProviderStatusProxy } from "./providerStatus";
+export { analyzeUnifiedThreatProxy } from "./unified";

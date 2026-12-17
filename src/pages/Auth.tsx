@@ -349,14 +349,14 @@ export const Auth: React.FC = () => {
               </div>
             )}
 
-            {errors.general && (
+            {(errors.general || authError) && (
               <div
                 role="alert"
                 aria-live="assertive"
                 className="p-3.5 rounded bg-[#D97878]/10 border border-[#D97878]/40 flex items-start gap-2.5 text-xs sm:text-sm text-[#F2F2F3]"
               >
                 <AlertCircle className="h-4 w-4 text-[#D97878] shrink-0 mt-0.5" />
-                <span>{errors.general}</span>
+                <span>{errors.general || authError}</span>
               </div>
             )}
 

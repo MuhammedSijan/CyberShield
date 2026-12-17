@@ -28,24 +28,11 @@ function isPrivateOrReservedIpAddress(hostname: string): boolean {
 }
 
 /**
- * Strips embedded credentials and redacts sensitive query tokens before
+ * Strips embedded credentials, fragments, sensitive path IDs, and query tokens before
  * passing a URL to external reputation proxies.
  */
 export function sanitizeUrlForExternalLookup(rawUrl: string): string {
-  try {
-    const u = new URL(rawUrl);
-    u.username = '';
-    u.password = '';
-    const sensitive = ['password', 'passwd', 'pwd', 'secret', 'token', 'access_token', 'api_key', 'apikey', 'otp', 'pin'];
-    for (const key of sensitive) {
-      if (u.searchParams.has(key)) {
-        u.searchParams.set(key, 'REDACTED');
-      }
-    }
-    return u.toString();
-  } catch {
-    return rawUrl;
-  }
+  return inspectAndSanitizeUrlForExternal(rawUrl).sanitizedUrl;
 }
 
 /**
