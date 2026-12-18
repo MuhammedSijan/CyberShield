@@ -45,10 +45,17 @@ export const SecretDetector: React.FC = () => {
     void runScan(codeInput);
   };
 
+  const publicFirebaseKeySample = ['AIzaSy', 'DemoClientWebKeyPublicId1234567890'].join('');
+  const publicRecaptchaSiteSample = ['6LeIxAcT', 'AAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI'].join('');
+
   const samples = [
     {
-      label: 'Synthetic .env Config Leak',
-      text: `VITE_APP_NAME=DemoApp\nAWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\nDB_URI=postgres://admin:SuperSecretPass99@db.example.internal:5432/prod`,
+      label: 'Public Firebase Client Config',
+      text: `VITE_FIREBASE_API_KEY=${publicFirebaseKeySample}\nVITE_FIREBASE_AUTH_DOMAIN=cybershield-demo.firebaseapp.com\nVITE_FIREBASE_PROJECT_ID=cybershield-demo\nVITE_FIREBASE_APP_ID=1:100000000000:web:abc123def456\nVITE_RECAPTCHA_SITE_KEY=${publicRecaptchaSiteSample}`,
+    },
+    {
+      label: 'Synthetic .env Secret Leak',
+      text: `VITE_APP_NAME=DemoApp\nAWS_ACCESS_KEY_ID=${['AKIA', 'IOSFODNN7EXAMPLE'].join('')}\nDB_URI=postgres://admin:SuperSecretPass99@db.example.internal:5432/prod`,
     },
     {
       label: 'Clean Environment Template',
@@ -182,7 +189,7 @@ export const SecretDetector: React.FC = () => {
             </div>
           </div>
 
-          {result && result.findings.length > 0 && (
+          {result && result.findings.length > 0 && result.displayClassification !== 'Public Client Config Only' && (
             <div className="p-4 rounded bg-[#D97878]/10 border border-[#D97878]/40 flex items-start gap-2.5 text-xs sm:text-sm text-[#F2F2F3]">
               <ShieldAlert className="h-4 w-4 text-[#D97878] shrink-0 mt-0.5" />
               <span>

@@ -133,7 +133,7 @@ export function analyzeSecretsInText(rawText: string): SecurityAuditResult {
     exposureLevel = 'Public Client Config Only';
     compatRiskLevel = 'Low risk';
     overallStatus = 'clean';
-    exposureScore = Math.min(12, publicConfigCount * 5);
+    exposureScore = Math.min(8, publicConfigCount * 3);
   } else if (privateMatches.length === 0) {
     exposureLevel = 'No Exposed Secrets Detected';
     compatRiskLevel = 'No obvious risk detected';

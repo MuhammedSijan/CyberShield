@@ -22,6 +22,11 @@ import {
   callWithBoundedRetry,
   isRetryableCallableError,
 } from '../services/ai/aiService';
+import {
+  buildLocalAssistantResponse,
+  buildModuleFallbackExplanation,
+} from '../services/ai/localGuidanceEngine';
+import type { SecurityToolId } from '../services/securityEngine/types';
 import type { ScanRecord } from '../firebase/scanService';
 
 describe('AI Service Resilience, Error Classification & Branding Sanitization', () => {
@@ -328,5 +333,50 @@ describe('AI Service Resilience, Error Classification & Branding Sanitization', 
     expect(payload.text).not.toContain('tok123');
     expect(payload.text).toContain('[REDACTED_EMAIL]');
     expect(payload.text).toContain('[REDACTED_CODE]');
+  });
+
+  it('produces tailored Local Security Guidance across every tool module without faking AI', () => {
+    const tools: Array<{ toolId: SecurityToolId; expectedSnippet: string }> = [
+      { toolId: 'url-analyzer', expectedSnippet: 'URL Safety Analyzer' },
+      { toolId: 'phishing-detector', expectedSnippet: 'Phishing & Scam Detector' },
+      { toolId: 'qr-scanner', expectedSnippet: 'QR Code Safety Checker' },
+      { toolId: 'file-analyzer', expectedSnippet: 'NEVER guarantees a file is malware-free' },
+      { toolId: 'password-checker', expectedSnippet: 'browser memory' },
+      { toolId: 'password-generator', expectedSnippet: 'crypto.getRandomValues()' },
+      { toolId: 'secret-detector', expectedSnippet: 'API Key & Secret Detector' },
+    ];
+
+    for (const item of tools) {
+      const fb = buildModuleFallbackExplanation({
+        toolId: item.toolId,
+        toolName: item.toolId,
+        inputType: 'url',
+        inputSummary: 'sample',
+        overallStatus: 'clean',
+        riskLevel: 'No obvious risk detected',
+        riskScore: 0,
+        confidence: 90,
+        findings: [],
+        recommendedActions: ['Verify independently.'],
+        analysisLimitations: [],
+        externalVerificationPerformed: false,
+        externalVerificationStatus: 'Local',
+        timestamp: new Date().toISOString(),
+        rawDetails: {},
+      });
+      expect(fb.source).toBe('fallback');
+      expect(fb.available).toBe(false);
+      expect(fb.summary).toContain('Local Security Guidance');
+      expect(fb.explanation).toContain(item.expectedSnippet);
+      expect(fb.explanation.toLowerCase()).not.toContain('gemini');
+    }
+
+    const reportAssistant = buildLocalAssistantResponse('Summarize my security report telemetry', null, {
+      totalScans: 4,
+      highRiskCount: 1,
+      suspiciousCount: 2,
+    });
+    expect(reportAssistant.answer).toContain('Local Security Guidance');
+    expect(reportAssistant.answer).toContain('4');
   });
 });

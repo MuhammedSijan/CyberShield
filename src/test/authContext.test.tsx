@@ -95,6 +95,7 @@ vi.mock('../context/AuthContext', async (importOriginal) => {
 
 import { getFriendlyAuthError } from '../context/AuthContext';
 import { AuthGuard } from '../components/common/AuthGuard';
+import { UserAvatar, getAvatarInitials, isValidAvatarUrl } from '../components/common/UserAvatar';
 import { Auth } from '../pages/Auth';
 
 describe('Authentication Recovery, Error Mapping & Guard Behavior', () => {
@@ -118,6 +119,10 @@ describe('Authentication Recovery, Error Mapping & Guard Behavior', () => {
     expect(getFriendlyAuthError({ code: 'auth/popup-blocked' })).toContain('popup was blocked');
     expect(getFriendlyAuthError({ code: 'auth/unauthorized-domain' })).toContain('Authorized Domains');
     expect(getFriendlyAuthError({ code: 'auth/operation-not-allowed' })).toContain('Sign-in method');
+    expect(getFriendlyAuthError({ code: 'auth/admin-restricted-operation' })).toContain(
+      'Temporary guest sessions'
+    );
+    expect(getFriendlyAuthError({ code: 'auth/requires-recent-login' })).toContain('session expired');
     expect(getFriendlyAuthError({ code: 'auth/account-exists-with-different-credential' })).toContain(
       'original method'
     );
@@ -191,5 +196,24 @@ describe('Authentication Recovery, Error Mapping & Guard Behavior', () => {
     expect(html).toContain('VITE_FIREBASE_API_KEY');
     expect(html).toContain('Google redirect failed on unauthorized domain.');
     expect(html).toContain('aria-live="assertive"');
+  });
+
+  it('renders Google profile images with no-referrer and safe circular initials fallbacks', () => {
+    expect(isValidAvatarUrl('https://lh3.googleusercontent.com/a/avatar123')).toBe(true);
+    expect(isValidAvatarUrl('http://insecure.example/img.png')).toBe(false);
+    expect(getAvatarInitials('Muhammed Sijan', false)).toBe('MS');
+    expect(getAvatarInitials('Muhammed Sijan', true)).toBe('G');
+
+    const imgHtml = renderToStaticMarkup(
+      <UserAvatar photoURL="https://lh3.googleusercontent.com/a/avatar123" name="Muhammed Sijan" size="sm" />
+    );
+    expect(imgHtml).toContain('referrerPolicy="no-referrer"');
+    expect(imgHtml).toContain('rounded-full');
+
+    const fallbackHtml = renderToStaticMarkup(
+      <UserAvatar photoURL="" name="Muhammed Sijan" size="lg" />
+    );
+    expect(fallbackHtml).toContain('>MS<');
+    expect(fallbackHtml).toContain('rounded-full');
   });
 });

@@ -182,6 +182,45 @@ export const FileSafetyAnalyzer: React.FC = () => {
             </button>
           </div>
         )}
+
+        <div className="mt-5 pt-4 border-t border-[#343840]/80 flex flex-wrap items-center justify-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[#747982] mr-1">
+            SYNTHETIC SAMPLES:
+          </span>
+          {[
+            {
+              label: 'Benign Text Note (.txt)',
+              name: 'meeting-notes.txt',
+              type: 'text/plain',
+              content: 'Quarterly security review agenda — no executable payload.',
+            },
+            {
+              label: 'Active PDF Token (.pdf)',
+              name: 'invoice-action-stub.pdf',
+              type: 'application/pdf',
+              content: '%PDF-1.4\n1 0 obj << /OpenAction 2 0 R /JS (app.alert) >> endobj',
+            },
+            {
+              label: 'Executable Mismatch (.pdf.exe)',
+              name: 'document_preview.pdf.exe',
+              type: 'application/octet-stream',
+              content: 'MZ\x90\x00Harmless synthetic PE header test fixture',
+            },
+          ].map((sample) => (
+            <button
+              key={sample.label}
+              type="button"
+              disabled={isAnalyzing}
+              onClick={() => {
+                const file = new File([sample.content], sample.name, { type: sample.type });
+                void inspectFile(file);
+              }}
+              className="px-3 py-1 rounded border border-[#343840] bg-[#17191D] hover:border-[#A8A0C8]/50 hover:bg-[#24272D] text-xs font-medium text-[#A3A6AD] hover:text-[#F2F2F3] transition-colors cursor-pointer"
+            >
+              {sample.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Binary Telemetry Metadata Matrix + SHA-256 */}

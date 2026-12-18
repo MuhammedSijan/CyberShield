@@ -81,4 +81,29 @@ describe('API Key & Secret Detector Engine (v2.1)', () => {
     expect(clean.findings.length).toBe(0);
     expect(clean.displayClassification).toBe('No Exposed Secrets Detected');
   });
+
+  it('classifies Firebase client config + reCAPTCHA site keys cleanly without moderate false positives', () => {
+    const publicFirebaseKey = ['AIzaSy', 'DemoFirebaseClientPublic1234567890'].join('');
+    const publicRecaptchaSiteKey = ['6LeIxAcT', 'AAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI'].join('');
+    const clientEnv = [
+      `VITE_FIREBASE_API_KEY=${publicFirebaseKey}`,
+      'VITE_FIREBASE_AUTH_DOMAIN=cybershield-io.firebaseapp.com',
+      'VITE_FIREBASE_PROJECT_ID=cybershield-io',
+      'VITE_FIREBASE_STORAGE_BUCKET=cybershield-io.firebasestorage.app',
+      'VITE_FIREBASE_MESSAGING_SENDER_ID=1044779465470',
+      'VITE_FIREBASE_APP_ID=1:1044779465470:web:095f5f201df54b4acb03af',
+      `VITE_RECAPTCHA_SITE_KEY=${publicRecaptchaSiteKey}`,
+    ].join('\n');
+
+    const res = analyzeSecretsInText(clientEnv);
+    expect(res.displayClassification).toBe('Public Client Config Only');
+    expect(res.riskScore).toBeLessThanOrEqual(8);
+    expect(res.secretMetrics?.publicConfigCount).toBe(1);
+
+    const leakedServerInVite = analyzeSecretsInText(
+      `VITE_GEMINI_API_KEY=${publicFirebaseKey}\nRECAPTCHA_SECRET_KEY=6LeSecretBackendTokenValue9999999999`
+    );
+    expect(leakedServerInVite.displayClassification).not.toBe('Public Client Config Only');
+    expect(leakedServerInVite.riskScore).toBeGreaterThanOrEqual(40);
+  });
 });

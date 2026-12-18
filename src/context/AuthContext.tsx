@@ -167,6 +167,9 @@ export function getFriendlyAuthError(error: unknown): string {
         return 'This account has been disabled.';
       case 'auth/too-many-requests':
         return 'Too many authentication attempts. Please wait a moment before trying again.';
+      case 'auth/requires-recent-login':
+      case 'auth/user-token-expired':
+        return 'Your security session expired. Please sign in again to continue.';
       case 'permission-denied':
       case 'firestore/permission-denied':
         return 'Firestore security rules prevented profile sync, though your authentication session remains active.';
@@ -336,26 +339,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let unsubscribeProfile: () => void = () => {};
     let unsubscribeSettings: () => void = () => {};
 
-    // Resolve any pending Google signInWithRedirect result without silently dropping errors
-    getRedirectResult(auth)
-      .then((redirectResult) => {
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-        }
-        if (redirectResult?.user && isMounted) {
-          setAuthError(null);
-          void ensureUserDocuments(redirectResult.user, { provider: 'google.com' });
-        }
-      })
-      .catch((err) => {
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-        }
-        console.warn('Google redirect authentication failed:', err);
-        if (isMounted) {
-          setAuthError(getFriendlyAuthError(err));
-        }
-      });
+    // Resolve any pending Google signInWithRedirect result only when a redirect was initiated
+    const hasPendingRedirect =
+      (typeof sessionStorage !== 'undefined' &&
+        sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === '1') ||
+      (typeof window !== 'undefined' &&
+        /(?:state=|code=|__firebase_request_key)/.test(`${window.location.search}${window.location.hash}`));
+
+    if (hasPendingRedirect) {
+      getRedirectResult(auth)
+        .then((redirectResult) => {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+          }
+          if (redirectResult?.user && isMounted) {
+            setAuthError(null);
+            setUser(buildFallbackUser(redirectResult.user));
+            void ensureUserDocuments(redirectResult.user, { provider: 'google.com' });
+          }
+        })
+        .catch((err) => {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+          }
+          console.warn('Google redirect authentication failed:', err);
+          if (isMounted) {
+            setAuthError(getFriendlyAuthError(err));
+          }
+        });
+    }
 
     const unsubscribeAuth = onAuthStateChanged(
       auth,
@@ -480,10 +492,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthError(null);
     setAuthActionLoading(true);
     try {
-      await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
+      if (!rememberMe) {
+        await setPersistence(auth, browserSessionPersistence);
+      } else {
+        void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
+      }
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       setSessionStartTime(Date.now());
-      await settleWithinMs(ensureUserDocuments(cred.user, { rememberLogin: rememberMe }));
+      setUser(buildFallbackUser(cred.user));
+      void ensureUserDocuments(cred.user, { rememberLogin: rememberMe });
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
@@ -513,9 +530,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      await setPersistence(auth, browserLocalPersistence);
+      void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
       const cred = await createUserWithEmailAndPassword(auth, email, details.password);
-      await updateProfile(cred.user, {
+      void updateProfile(cred.user, {
         displayName: `${firstName} ${lastName}`.trim(),
       }).catch(() => undefined);
 
@@ -527,14 +544,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         displayName: `${firstName} ${lastName}`.trim(),
         provider: 'password',
       });
-      await settleWithinMs(
-        ensureUserDocuments(cred.user, {
-          firstName,
-          lastName,
-          provider: 'password',
-          rememberLogin: true,
-        })
-      );
+      void ensureUserDocuments(cred.user, {
+        firstName,
+        lastName,
+        provider: 'password',
+        rememberLogin: true,
+      });
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {
@@ -554,10 +569,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     provider.setCustomParameters({ prompt: 'select_account' });
 
     try {
-      await setPersistence(auth, browserLocalPersistence);
+      // Trigger signInWithPopup immediately inside the user click gesture (no pre-popup awaits)
       const result = await signInWithPopup(auth, provider);
+      void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
       setSessionStartTime(Date.now());
-      await settleWithinMs(ensureUserDocuments(result.user, { provider: 'google.com' }));
+      setUser(buildFallbackUser(result.user));
+      void ensureUserDocuments(result.user, { provider: 'google.com' });
       return 'authenticated';
     } catch (err) {
       const code = (err as { code?: string })?.code;
@@ -594,14 +611,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setPersistence(auth, browserSessionPersistence);
       const result = await signInAnonymously(auth);
       setSessionStartTime(Date.now());
-      await settleWithinMs(
-        ensureUserDocuments(result.user, {
-          firstName: 'Guest',
-          lastName: 'Analyst',
-          provider: 'anonymous',
-          rememberLogin: false,
-        })
-      );
+      setUser(buildFallbackUser(result.user));
+      void ensureUserDocuments(result.user, {
+        firstName: 'Guest',
+        lastName: 'Analyst',
+        provider: 'anonymous',
+        rememberLogin: false,
+      });
     } catch (err) {
       throw new Error(getFriendlyAuthError(err));
     } finally {

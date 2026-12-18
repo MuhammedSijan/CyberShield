@@ -8,7 +8,11 @@ import { mergeExternalVerification, mergeProviderSignals } from '../securityEngi
 import { generateLocalSecurityAdvisory } from '../securityEngine/advisoryEngine';
 import { sanitizeUrlForExternalLookup } from '../securityEngine/urlAnalyzer';
 import { inspectAndSanitizeUrlForExternal, redactSensitiveMessageContent } from './privacySanitizer';
-import { findLocalSecurityGuidance } from './knowledgeBase';
+import {
+  buildLocalAssistantResponse,
+  buildModuleFallbackExplanation,
+  classifyAiFailureReason,
+} from './localGuidanceEngine';
 import type { ScanRecord } from '../../firebase/scanService';
 import type {
   AiExplanationResult,
@@ -54,13 +58,12 @@ export function isRetryableCallableError(err: unknown): boolean {
     code === 'functions/unavailable' ||
     code === 'functions/deadline-exceeded' ||
     code === 'functions/resource-exhausted' ||
-    code === 'functions/aborted' ||
-    code === 'functions/internal'
+    code === 'functions/aborted'
   ) {
     return true;
   }
   const msg = String((err as { message?: unknown }).message || '').toLowerCase();
-  return msg.includes('network') || msg.includes('timeout') || msg.includes('failed to fetch');
+  return msg.includes('timeout');
 }
 
 export async function callWithBoundedRetry<TReq, TRes>(
@@ -218,21 +221,7 @@ function mapVtToExternalInfo(vt: VtBackendResult): ExternalVerificationInfo {
 }
 
 function buildFallbackExplanation(audit: SecurityAuditResult, note?: string): AiExplanationResult {
-  return {
-    available: false,
-    summary: `${audit.riskLevel} (${audit.riskScore}/100)`,
-    explanation:
-      audit.findings.length > 0
-        ? `${audit.findings.map((f) => f.title).join('; ')}. ${note || 'Rule-based explanation shown because live AI service is unavailable.'}`
-        : `No threat signatures matched locally. ${note || 'Rule-based explanation shown because live AI service is unavailable.'}`,
-    recommendations: audit.recommendedActions,
-    immediateActions:
-      audit.riskLevel === 'High risk' || audit.riskLevel === 'Confirmed malicious'
-        ? audit.recommendedActions.slice(0, 2)
-        : [],
-    source: 'fallback',
-    timestamp: new Date().toISOString(),
-  };
+  return buildModuleFallbackExplanation(audit, note);
 }
 
 export const aiService = {
@@ -599,6 +588,7 @@ export const aiService = {
     selectedScan: ScanRecord | null,
     scanStats: { totalScans: number; highRiskCount: number; suspiciousCount: number }
   ): Promise<ShieldAssistantResult> => {
+    let failure: ReturnType<typeof classifyAiFailureReason> | undefined;
     try {
       const response = await callWithBoundedRetry(assistantProxy, {
         question,
@@ -619,54 +609,15 @@ export const aiService = {
             }
           : null,
         scanStats,
-      });
+      }, 1);
       if (response?.data) {
         return response.data;
       }
     } catch (err) {
+      failure = classifyAiFailureReason(err);
       console.warn('ShieldAI service unavailable; using local guidance.', err);
     }
 
-    if (selectedScan) {
-      return {
-        available: false,
-        source: 'fallback',
-        answer: `**Local Analysis Summary — ${selectedScan.toolName}**\n\n- **Target:** \`${selectedScan.inputSummary}\`\n- **Risk Assessment:** ${selectedScan.riskLevel} (${selectedScan.riskScore}/100)\n- **External Verification:** ${selectedScan.externalVerificationStatus || 'Local analysis'}\n\n${
-          selectedScan.findings.length > 0
-            ? `**Key Findings:**\n${selectedScan.findings
-                .slice(0, 5)
-                .map((f) => `- **[${f.severity.toUpperCase()}] ${f.title}:** ${f.description}`)
-                .join('\n')}`
-            : 'No risk indicators were flagged during this scan.'
-        }\n\nShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational.`,
-        indicators: selectedScan.findings.slice(0, 4).map((f) => f.title),
-        recommendations: selectedScan.recommendedActions.slice(0, 3),
-        immediateActions: [],
-      };
-    }
-
-    const localKbMatch = findLocalSecurityGuidance(question);
-    if (localKbMatch) {
-      return {
-        available: false,
-        source: 'fallback',
-        answer: `${localKbMatch.answer}\n\n---\nShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational.`,
-        indicators: localKbMatch.indicators,
-        recommendations: localKbMatch.recommendations,
-        immediateActions: [],
-      };
-    }
-
-    return {
-      available: false,
-      source: 'fallback',
-      answer: `ShieldAI is temporarily unavailable. Please try again shortly.\n\nCyberShield's security analysis tools remain operational. You can inspect URLs, messages, QR codes, files, passwords, and API secrets directly, or open **Security Reports** to review saved evidence.`,
-      indicators: ['ShieldAI temporarily unavailable'],
-      recommendations: [
-        'Try asking ShieldAI again shortly.',
-        'Use Security Hub modules directly—all deterministic inspections operate locally without AI.',
-      ],
-      immediateActions: [],
-    };
+    return buildLocalAssistantResponse(question, selectedScan, scanStats, failure);
   },
 };

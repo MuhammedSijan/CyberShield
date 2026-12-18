@@ -7,6 +7,7 @@ import { auth } from '../firebase/firebase';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 import { Shield, Mail, Calendar, Download, Lock, Edit3, X, Loader2 } from 'lucide-react';
 import { ToolHeader } from '../components/common/ToolHeader';
+import { UserAvatar } from '../components/common/UserAvatar';
 
 export const Profile: React.FC = () => {
   const { user, guestMode, updateUserProfileData } = useAuth();
@@ -147,10 +148,6 @@ export const Profile: React.FC = () => {
     }
   };
 
-  const initials = guestMode
-    ? 'G'
-    : (user?.firstName?.charAt(0) || user?.email?.charAt(0) || 'U').toUpperCase();
-
   return (
     <div className="max-w-5xl mx-auto space-y-6 text-left">
       <ToolHeader
@@ -163,17 +160,12 @@ export const Profile: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 cs-panel rounded p-6 space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
-            {user?.photoURL && !guestMode ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName}
-                className="h-20 w-20 rounded object-cover border border-[#343840]"
-              />
-            ) : (
-              <div className="h-20 w-20 rounded bg-[#17191D] border border-[#343840] text-[#A8A0C8] flex items-center justify-center font-mono text-2xl font-bold">
-                {initials}
-              </div>
-            )}
+            <UserAvatar
+              photoURL={user?.photoURL}
+              name={guestMode ? 'Guest Analyst' : user?.displayName}
+              guestMode={guestMode}
+              size="lg"
+            />
 
             <div>
               <h3 className="font-display text-lg font-bold text-[#F2F2F3]">

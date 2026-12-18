@@ -337,7 +337,7 @@ export const ShieldAI: React.FC = () => {
                             )}
                             {isModel && msg.source && (
                               <span className="uppercase">
-                                {msg.source === 'gemini' ? 'ShieldAI' : 'Local Guidance'}
+                                {msg.source === 'gemini' ? 'ShieldAI' : 'Local Security Guidance'}
                               </span>
                             )}
                           </div>

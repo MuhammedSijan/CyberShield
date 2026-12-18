@@ -265,12 +265,14 @@ const PLACEHOLDER_VALUE_PATTERNS = [
 ];
 
 const PUBLIC_CLIENT_CONFIG_VAR_PATTERNS = [
-  /^VITE_FIREBASE_/i,
-  /^NEXT_PUBLIC_FIREBASE_/i,
-  /^REACT_APP_FIREBASE_/i,
-  /^PUBLIC_FIREBASE_/i,
-  /apiKey$/i,
+  /^(?:VITE_|NEXT_PUBLIC_|REACT_APP_|PUBLIC_)?FIREBASE_(?:API_KEY|AUTH_DOMAIN|PROJECT_ID|STORAGE_BUCKET|MESSAGING_SENDER_ID|APP_ID|MEASUREMENT_ID|DATABASE_URL)$/i,
+  /^(?:VITE_|NEXT_PUBLIC_|REACT_APP_|PUBLIC_)?RECAPTCHA_SITE_KEY$/i,
+  /^(?:VITE_|NEXT_PUBLIC_|REACT_APP_|PUBLIC_)?CAPTCHA_SITE_KEY$/i,
+  /^(?:VITE|NEXT_PUBLIC|REACT_APP|PUBLIC)_FIREBASE_/i,
+  /^apiKey$/i,
 ];
+
+const PRIVATE_OVERRIDE_KEYWORDS = /admin|service[_-]?account|private|secret|gemini|openai|anthropic|virustotal|webhook|signing|password|passwd/i;
 
 export function maskSecretValue(raw: string, isPrivateKey = false): string {
   if (isPrivateKey) {
@@ -335,20 +337,20 @@ function fingerprintSecretValue(raw: string): string {
   return `${raw.length}:${(hash >>> 0).toString(16)}`;
 }
 
+function isPublicClientVariableName(variableName?: string): boolean {
+  if (!variableName) return false;
+  if (PRIVATE_OVERRIDE_KEYWORDS.test(variableName)) return false;
+  return PUBLIC_CLIENT_CONFIG_VAR_PATTERNS.some((p) => p.test(variableName));
+}
+
 function isFirebasePublicConfigContext(lineText: string, fullText: string, variableName?: string): boolean {
-  if (variableName && PUBLIC_CLIENT_CONFIG_VAR_PATTERNS.some((p) => p.test(variableName))) {
-    // VITE_GEMINI_API_KEY should STILL be flagged as high severity if exposed in client env
-    if (/gemini|openai|anthropic|secret|private|virustotal/i.test(variableName)) {
-      return false;
-    }
+  if (isPublicClientVariableName(variableName)) {
     return true;
   }
-  const hasFirebaseConfigShape =
-    /firebaseConfig/i.test(fullText) &&
-    /authDomain\s*:/i.test(fullText) &&
-    /projectId\s*:/i.test(fullText) &&
-    /apiKey\s*:/i.test(lineText);
-  return hasFirebaseConfigShape;
+  const hasFirebaseConfigKeys =
+    /(?:authDomain|projectId|storageBucket|messagingSenderId|appId)\s*["']?\s*:/i.test(fullText) &&
+    /["']?apiKey["']?\s*:/i.test(lineText);
+  return hasFirebaseConfigKeys;
 }
 
 export function runSecretDetectionRules(text: string): SecretRuleMatch[] {
@@ -504,8 +506,13 @@ export function runSecretDetectionRules(text: string): SecretRuleMatch[] {
     const { line, column } = getLineAndColumn(text, em.index + em[0].indexOf(varName));
     if (matches.some((existing) => existing.line === line)) continue;
 
-    // Ignore benign non-credential configuration keys (hashes verified intentionally, domains, descriptions)
-    if (/^(?:VITE_FIREBASE_|NEXT_PUBLIC_|PUBLIC_|SHA256|CHECKSUM|HASH|APP_ID|MESSAGING_SENDER|STORAGE_BUCKET|AUTH_DOMAIN|PROJECT_ID|DESCRIPTION|TITLE|URL|ENDPOINT)/i.test(varName)) {
+    // Ignore benign non-credential configuration keys (hashes verified intentionally, domains, public Firebase/reCAPTCHA site keys)
+    if (
+      isPublicClientVariableName(varName) ||
+      /^(?:VITE_FIREBASE_|NEXT_PUBLIC_|PUBLIC_|FIREBASE_APP_ID|FIREBASE_PROJECT_ID|FIREBASE_AUTH_DOMAIN|FIREBASE_STORAGE_BUCKET|FIREBASE_MESSAGING_SENDER_ID|FIREBASE_MEASUREMENT_ID|RECAPTCHA_SITE_KEY|SHA256|CHECKSUM|HASH|APP_ID|MESSAGING_SENDER|STORAGE_BUCKET|AUTH_DOMAIN|PROJECT_ID|DESCRIPTION|TITLE|URL|ENDPOINT)/i.test(
+        varName
+      )
+    ) {
       continue;
     }
 

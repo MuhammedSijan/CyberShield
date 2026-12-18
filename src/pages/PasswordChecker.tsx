@@ -208,6 +208,54 @@ export const PasswordChecker: React.FC = () => {
           </div>
         </div>
 
+        {/* Demonstration Sample Inputs (100% client-side) */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[#747982] mr-1">
+            DEMO SAMPLES:
+          </span>
+          {[
+            { label: 'Weak Dictionary', value: 'password123' },
+            { label: 'Moderate Mixed Pattern', value: 'Summer2026!' },
+            { label: 'Strong NIST Passphrase', value: 'quantum cobalt harbor orbital telescope' },
+          ].map((sample) => (
+            <button
+              key={sample.label}
+              type="button"
+              onClick={() => {
+                setPassword(sample.value);
+                setConsentStatus('idle');
+                setConsentError(null);
+                setBreachStatus('idle');
+                setBreachResult(null);
+                setAiExplanation(null);
+                setSavedRecord(null);
+                const audit = analyzePasswordHealth(sample.value);
+                setResult(audit);
+                setSuggestions(
+                  audit.riskScore >= 40
+                    ? [
+                        {
+                          password: generateSecurePassword({
+                            length: 16,
+                            includeUppercase: true,
+                            includeLowercase: true,
+                            includeNumbers: true,
+                            includeSymbols: true,
+                            excludeAmbiguous: true,
+                          }),
+                          label: '16-char high-entropy replacement',
+                        },
+                      ]
+                    : []
+                );
+              }}
+              className="px-3 py-1 rounded border border-[#343840] bg-[#17191D] hover:border-[#A8A0C8]/50 hover:bg-[#24272D] text-xs font-medium text-[#A3A6AD] hover:text-[#F2F2F3] transition-colors cursor-pointer"
+            >
+              {sample.label}
+            </button>
+          ))}
+        </div>
+
         {/* Live Character Pool Matrix */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
           {liveChecks.map((item) => (

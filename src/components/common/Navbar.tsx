@@ -25,6 +25,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../hooks/useToast';
 import { CyberShieldLogo } from './CyberShieldLogo';
+import { UserAvatar } from './UserAvatar';
 
 interface NavItem {
   code: string;
@@ -172,10 +173,6 @@ export const Navbar: React.FC<NavbarProps> = ({ sidebarCollapsed, onToggleSideba
     ? 'Guest Analyst'
     : user?.displayName || user?.firstName || 'Analyst';
 
-  const initials = guestMode
-    ? 'G'
-    : (user?.firstName?.charAt(0) || user?.email?.charAt(0) || 'U').toUpperCase();
-
   const userEmail = guestMode ? 'Temporary anonymous session' : user?.email || '';
 
   const handleLogout = async () => {
@@ -263,17 +260,12 @@ export const Navbar: React.FC<NavbarProps> = ({ sidebarCollapsed, onToggleSideba
                 aria-label="User account menu"
                 className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded border border-[#343840] bg-[#17191D] hover:border-[#A8A0C8]/50 hover:bg-[#24272D] transition-colors cursor-pointer"
               >
-                {user?.photoURL && !guestMode ? (
-                  <img
-                    src={user.photoURL}
-                    alt={displayName}
-                    className="h-7 w-7 rounded object-cover border border-[#343840]"
-                  />
-                ) : (
-                  <div className="h-7 w-7 rounded bg-[#24272D] border border-[#343840] text-[#A8A0C8] flex items-center justify-center font-mono text-xs font-semibold">
-                    {initials}
-                  </div>
-                )}
+                <UserAvatar
+                  photoURL={user?.photoURL}
+                  name={displayName}
+                  guestMode={guestMode}
+                  size="sm"
+                />
                 <span className="hidden sm:inline text-xs font-medium text-[#F2F2F3] max-w-[140px] truncate">
                   {displayName}
                 </span>
