@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Send,
@@ -21,16 +21,6 @@ import type { ChatMessage } from '../../services/ai/aiTypes';
 import { CyberShieldLogo } from './CyberShieldLogo';
 import { MarkdownContent } from './MarkdownContent';
 
-interface FloatingEntry {
-  role: 'user' | 'model';
-  text: string;
-  timestamp: string;
-  source?: 'gemini' | 'fallback';
-  recommendations?: string[];
-  immediateActions?: string[];
-  retryQuestion?: string;
-}
-
 const SECRET_LIKE_INPUT =
   /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,})/;
 
@@ -40,27 +30,25 @@ function formatTime(iso?: string): string {
 }
 
 export const FloatingShieldAI: React.FC = () => {
+  const location = useLocation();
   const {
     scans,
     selectedScanForAi,
     setSelectedScanForAi,
     isAiDrawerOpen,
     setIsAiDrawerOpen,
+    assistantMessages: messages,
+    setAssistantMessages: setMessages,
+    resetAssistantMessages,
+    assistantServiceHealth: serviceHealth,
+    setAssistantServiceHealth: setServiceHealth,
     totalScans,
     riskDistribution,
   } = useSecurity();
 
   const [isMinimized, setIsMinimized] = useState(false);
-  const [messages, setMessages] = useState<FloatingEntry[]>(() => [
-    {
-      role: 'model',
-      text: 'Ask about security concepts or why a scan was flagged—explanations reference your active report without overriding CyberShield’s deterministic risk engine.',
-      timestamp: new Date().toISOString(),
-    },
-  ]);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [serviceHealth, setServiceHealth] = useState<'unknown' | 'available' | 'unavailable'>('unknown');
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
 
@@ -193,6 +181,10 @@ export const FloatingShieldAI: React.FC = () => {
       : `Explain the ${selectedScanForAi.riskLevel} result for this ${selectedScanForAi.toolName} scan`
     : 'How do I spot phishing links before clicking?';
 
+  if (location.pathname.startsWith('/shield-ai')) {
+    return null;
+  }
+
   return (
     <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
       <AnimatePresence>
@@ -227,13 +219,10 @@ export const FloatingShieldAI: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setErrorBanner(null);
-                    setMessages([
-                      {
-                        role: 'model',
-                        text: 'Chat cleared. Ask a cybersecurity question or select a scan report to inspect.',
-                        timestamp: new Date().toISOString(),
-                      },
-                    ]);
+                    setLastFailedQuestion(null);
+                    resetAssistantMessages(
+                      'Chat cleared. Ask a cybersecurity question or select a scan report to inspect.'
+                    );
                   }}
                   aria-label="Clear ShieldAI conversation"
                   title="Clear chat"
@@ -279,15 +268,27 @@ export const FloatingShieldAI: React.FC = () => {
                           </span>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedScanForAi(null)}
-                        aria-label="Detach scan context"
-                        title="Detach context"
-                        className="p-1 rounded text-[#747982] hover:text-[#F2F2F3] hover:bg-[#1D2025] shrink-0 cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Link
+                          to="/shield-ai"
+                          onClick={() => {
+                            setIsMinimized(false);
+                            setIsAiDrawerOpen(false);
+                          }}
+                          className="font-mono text-[11px] uppercase text-[#A8A0C8] hover:text-[#F2F2F3] shrink-0"
+                        >
+                          FULL VIEW →
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedScanForAi(null)}
+                          aria-label="Detach scan context"
+                          title="Detach context"
+                          className="p-1 rounded text-[#747982] hover:text-[#F2F2F3] hover:bg-[#1D2025] shrink-0 cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </>
                   ) : (
                     <div className="flex items-center justify-between w-full gap-2">
@@ -298,7 +299,10 @@ export const FloatingShieldAI: React.FC = () => {
                       </span>
                       <Link
                         to="/shield-ai"
-                        onClick={() => setIsAiDrawerOpen(false)}
+                        onClick={() => {
+                          setIsMinimized(false);
+                          setIsAiDrawerOpen(false);
+                        }}
                         className="font-mono text-[11px] uppercase text-[#A8A0C8] hover:text-[#F2F2F3] shrink-0"
                       >
                         FULL VIEW →

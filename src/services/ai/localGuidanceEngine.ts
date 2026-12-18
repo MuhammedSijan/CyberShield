@@ -374,6 +374,8 @@ CyberShield's security analysis tools remain operational.`,
   }
 
   const statusNote = failure?.userNotice ? ` (${failure.userNotice})` : '';
+  const questionPreview = question.trim().replace(/\s+/g, ' ').slice(0, 90);
+  const quotedTopic = questionPreview ? ` regarding \`${questionPreview}\`` : '';
   return {
     available: false,
     source: 'fallback',
@@ -381,11 +383,16 @@ CyberShield's security analysis tools remain operational.`,
 
 ShieldAI is temporarily unavailable. Please try again shortly.${statusNote}
 
-CyberShield's security analysis tools remain operational. Ask about **phishing links, HTTPS misconceptions, PDF active objects, IDN Punycode, NIST passwords, QR/UPI scams, or secret/Firebase exposure**, or attach a completed scan from **Security Reports** to receive module-specific Local Security Guidance.`,
-    indicators: ['ShieldAI unavailable — operating on Local Security Guidance'],
+For a live conversational answer${quotedTopic}, retry once Cloud Functions are deployed or the local Functions Emulator is running.
+
+Meanwhile, CyberShield's security analysis tools remain operational. You can ask offline about **phishing links, HTTPS misconceptions, PDF active objects, IDN Punycode, NIST passwords, MFA/2FA, ransomware containment, SPF/DKIM/DMARC, QR/UPI scams, public Wi-Fi, or secret/Firebase exposure**, or attach a completed scan from **Security Reports** to inspect its deterministic findings.`,
+    indicators: [
+      'ShieldAI unavailable — operating on Local Security Guidance',
+      'Local detectors remain active in browser memory',
+    ],
     recommendations: [
-      'Try asking ShieldAI again once backend cloud functions are deployed or reachable.',
-      'Use Security Hub modules directly—every core detector operates deterministically in browser memory.',
+      'Retry this question once live Cloud Functions are deployed or reachable.',
+      'Ask about a supported security topic above or attach a saved scan from Security Reports.',
     ],
     immediateActions: [],
   };

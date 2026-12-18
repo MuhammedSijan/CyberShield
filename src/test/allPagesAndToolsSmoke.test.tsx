@@ -37,6 +37,17 @@ vi.mock('../context/SecurityContext', () => ({
     setSelectedScanForAi: vi.fn(),
     isAiDrawerOpen: false,
     setIsAiDrawerOpen: vi.fn(),
+    assistantMessages: [
+      {
+        role: 'model',
+        text: 'ShieldAI ready.',
+        timestamp: '2026-12-18T00:00:00.000Z',
+      },
+    ],
+    setAssistantMessages: vi.fn(),
+    resetAssistantMessages: vi.fn(),
+    assistantServiceHealth: 'unknown',
+    setAssistantServiceHealth: vi.fn(),
     openAiWithScan: vi.fn(),
     saveAuditResult: vi.fn(async () => null),
     deleteScan: vi.fn(),
@@ -102,6 +113,21 @@ describe('Full Page Smoke Suite & Mocked Server Adapter Coverage', () => {
       const html = renderToStaticMarkup(<MemoryRouter>{renderPage()}</MemoryRouter>);
       expect(html.length, `${name} rendered empty output`).toBeGreaterThan(100);
     }
+
+    const hubHtml = renderToStaticMarkup(
+      <MemoryRouter>
+        <SecurityHub />
+      </MemoryRouter>
+    );
+    expect(hubHtml).not.toContain('SYS_METRICS // LOADED FIRESTORE TELEMETRY (UP TO LATEST 100)');
+
+    const shieldAiHtml = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/shield-ai']}>
+        <ShieldAI />
+      </MemoryRouter>
+    );
+    expect(shieldAiHtml).toContain('aria-label="Go back"');
+    expect(shieldAiHtml).toContain('ShieldAI ready.');
 
     const settingsHtml = renderToStaticMarkup(
       <MemoryRouter>

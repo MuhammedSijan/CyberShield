@@ -6,6 +6,7 @@ import { Footer } from '../components/common/Footer';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
 import { FloatingShieldAI } from '../components/common/FloatingShieldAI';
 import { WorkspaceStarfield } from '../components/space/SpaceEnvironment';
+import { useSecurity } from '../context/SecurityContext';
 
 export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -17,6 +18,14 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
   });
 
   const location = useLocation();
+  const isFullScreenAi = location.pathname.startsWith('/shield-ai');
+  const { setIsAiDrawerOpen } = useSecurity();
+
+  useEffect(() => {
+    if (isFullScreenAi) {
+      setIsAiDrawerOpen(false);
+    }
+  }, [isFullScreenAi, setIsAiDrawerOpen]);
 
   useEffect(() => {
     const handleSettingsUpdate = () => {
@@ -86,8 +95,8 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
           <Footer />
         </div>
 
-        {/* Persistent Floating ShieldAI Assistant */}
-        <FloatingShieldAI />
+        {/* Persistent Floating ShieldAI Assistant (hidden in full-screen ShieldAI workspace) */}
+        {!isFullScreenAi && <FloatingShieldAI />}
       </div>
     </MotionConfig>
   );

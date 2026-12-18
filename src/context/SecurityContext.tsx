@@ -43,6 +43,27 @@ interface SecretStats {
   cleanCount: number;
 }
 
+export interface AssistantConversationEntry {
+  role: 'user' | 'model';
+  text: string;
+  timestamp: string;
+  source?: 'gemini' | 'fallback';
+  indicators?: string[];
+  recommendations?: string[];
+  immediateActions?: string[];
+  retryQuestion?: string;
+}
+
+function createDefaultAssistantGreeting(
+  text = 'Ask about security concepts or why a scan was flagged—explanations reference your active report without overriding CyberShield’s deterministic risk engine.'
+): AssistantConversationEntry {
+  return {
+    role: 'model',
+    text,
+    timestamp: new Date().toISOString(),
+  };
+}
+
 interface SecurityContextType {
   scans: ScanRecord[];
   historyLoading: boolean;
@@ -51,6 +72,11 @@ interface SecurityContextType {
   setSelectedScanForAi: (scan: ScanRecord | null) => void;
   isAiDrawerOpen: boolean;
   setIsAiDrawerOpen: (open: boolean) => void;
+  assistantMessages: AssistantConversationEntry[];
+  setAssistantMessages: React.Dispatch<React.SetStateAction<AssistantConversationEntry[]>>;
+  resetAssistantMessages: (notice?: string) => void;
+  assistantServiceHealth: 'unknown' | 'available' | 'unavailable';
+  setAssistantServiceHealth: React.Dispatch<React.SetStateAction<'unknown' | 'available' | 'unavailable'>>;
   openAiWithScan: (scan: ScanRecord | null) => void;
   saveAuditResult: (audit: SecurityAuditResult, aiSummary?: string) => Promise<ScanRecord>;
   deleteScan: (scanId: string) => Promise<void>;
@@ -135,6 +161,16 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [selectedScanForAi, setSelectedScanForAi] = useState<ScanRecord | null>(null);
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
+  const [assistantMessages, setAssistantMessages] = useState<AssistantConversationEntry[]>(() => [
+    createDefaultAssistantGreeting(),
+  ]);
+  const [assistantServiceHealth, setAssistantServiceHealth] = useState<
+    'unknown' | 'available' | 'unavailable'
+  >('unknown');
+
+  const resetAssistantMessages = useCallback((notice?: string) => {
+    setAssistantMessages([createDefaultAssistantGreeting(notice)]);
+  }, []);
 
   const openAiWithScan = useCallback((scan: ScanRecord | null) => {
     setSelectedScanForAi(scan);
@@ -145,6 +181,9 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!firebaseUser) {
       setScans([]);
       setSelectedScanForAi(null);
+      setIsAiDrawerOpen(false);
+      setAssistantMessages([createDefaultAssistantGreeting()]);
+      setAssistantServiceHealth('unknown');
       setHistoryLoading(false);
       setHistoryError(null);
       return;
@@ -365,6 +404,11 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSelectedScanForAi,
         isAiDrawerOpen,
         setIsAiDrawerOpen,
+        assistantMessages,
+        setAssistantMessages,
+        resetAssistantMessages,
+        assistantServiceHealth,
+        setAssistantServiceHealth,
         openAiWithScan,
         saveAuditResult,
         deleteScan,

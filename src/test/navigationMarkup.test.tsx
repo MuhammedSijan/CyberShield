@@ -29,6 +29,17 @@ vi.mock('../context/SecurityContext', () => ({
     setSelectedScanForAi: vi.fn(),
     isAiDrawerOpen: false,
     setIsAiDrawerOpen: vi.fn(),
+    assistantMessages: [
+      {
+        role: 'model',
+        text: 'Ask about security concepts or why a scan was flagged.',
+        timestamp: '2026-12-18T00:00:00.000Z',
+      },
+    ],
+    setAssistantMessages: vi.fn(),
+    resetAssistantMessages: vi.fn(),
+    assistantServiceHealth: 'unknown',
+    setAssistantServiceHealth: vi.fn(),
     totalScans: 0,
     riskDistribution: { cleanOrLow: 0, suspicious: 0, highOrMalicious: 0 },
   }),
@@ -113,6 +124,17 @@ describe('CyberShield Navigation & Account Menu Markup', () => {
 
     expect(html).not.toContain('LOCAL-FIRST // GEMINI ASSIST');
     expect(html).toContain('API Key &amp; Secret Detector');
+    expect(html).toContain('aria-label="Open ShieldAI assistant"');
+
+    const shieldAiRouteHtml = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/shield-ai']}>
+        <MainLayout>
+          <div>Full ShieldAI Page</div>
+        </MainLayout>
+      </MemoryRouter>
+    );
+    expect(shieldAiRouteHtml).not.toContain('aria-label="Open ShieldAI assistant"');
+    expect(shieldAiRouteHtml).not.toContain('aria-label="Close ShieldAI assistant"');
 
     const footerHtml = renderToStaticMarkup(
       <MemoryRouter>

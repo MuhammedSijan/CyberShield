@@ -378,5 +378,24 @@ describe('AI Service Resilience, Error Classification & Branding Sanitization', 
     });
     expect(reportAssistant.answer).toContain('Local Security Guidance');
     expect(reportAssistant.answer).toContain('4');
+
+    const mfaGuidance = buildLocalAssistantResponse('How does FIDO2 MFA protect me against phishing?', null, {
+      totalScans: 0,
+      highRiskCount: 0,
+      suspiciousCount: 0,
+    });
+    expect(mfaGuidance.available).toBe(false);
+    expect(mfaGuidance.answer).toContain('FIDO2');
+    expect(mfaGuidance.answer.toLowerCase()).not.toContain('gemini');
+
+    const unknownQuestionGuidance = buildLocalAssistantResponse(
+      'Explain zero-trust lateral segmentation principles',
+      null,
+      { totalScans: 0, highRiskCount: 0, suspiciousCount: 0 },
+      { category: 'not-deployed', userNotice: 'Live AI cloud endpoints are not deployed on this Firebase project; displaying Local Security Guidance.' }
+    );
+    expect(unknownQuestionGuidance.available).toBe(false);
+    expect(unknownQuestionGuidance.answer).toContain('Explain zero-trust lateral segmentation principles');
+    expect(unknownQuestionGuidance.answer.toLowerCase()).not.toContain('gemini');
   });
 });

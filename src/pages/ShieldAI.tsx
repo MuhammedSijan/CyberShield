@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Send,
   User as UserIcon,
@@ -11,6 +12,7 @@ import {
   X,
   Bot,
   RotateCcw,
+  ArrowLeft,
 } from 'lucide-react';
 import { useSecurity } from '../context/SecurityContext';
 import { aiService } from '../services/ai/aiService';
@@ -18,17 +20,6 @@ import type { ChatMessage } from '../services/ai/aiTypes';
 import { CyberShieldLogo } from '../components/common/CyberShieldLogo';
 import { ToolHeader } from '../components/common/ToolHeader';
 import { MarkdownContent } from '../components/common/MarkdownContent';
-
-interface AssistantEntry {
-  role: 'user' | 'model';
-  text: string;
-  timestamp: string;
-  source?: 'gemini' | 'fallback';
-  indicators?: string[];
-  recommendations?: string[];
-  immediateActions?: string[];
-  retryQuestion?: string;
-}
 
 const SECRET_LIKE_INPUT =
   /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,})/;
@@ -38,21 +29,19 @@ function formatTime(iso: string): string {
 }
 
 export const ShieldAI: React.FC = () => {
+  const navigate = useNavigate();
   const {
     scans,
     selectedScanForAi,
     setSelectedScanForAi,
+    assistantMessages: messages,
+    setAssistantMessages: setMessages,
+    resetAssistantMessages,
+    setAssistantServiceHealth,
     totalScans,
     riskDistribution,
   } = useSecurity();
 
-  const [messages, setMessages] = useState<AssistantEntry[]>(() => [
-    {
-      role: 'model',
-      text: 'ShieldAI ready. Select any scan report from your history or ask about detected indicators, technical concepts, or remediation precautions. Risk scores remain determined exclusively by CyberShield’s deterministic engine.',
-      timestamp: new Date().toISOString(),
-    },
-  ]);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [privacyWarning, setPrivacyWarning] = useState<string | null>(null);
@@ -113,6 +102,8 @@ export const ShieldAI: React.FC = () => {
         }
       );
 
+      setAssistantServiceHealth(response.available && response.source === 'gemini' ? 'available' : 'unavailable');
+
       setMessages((prev) => {
         const cleaned = isRetry ? prev.filter((m) => !m.retryQuestion) : prev;
         return [
@@ -130,6 +121,7 @@ export const ShieldAI: React.FC = () => {
         ];
       });
     } catch {
+      setAssistantServiceHealth('unavailable');
       setMessages((prev) => {
         const cleaned = isRetry ? prev.filter((m) => !m.retryQuestion) : prev;
         return [
@@ -174,22 +166,28 @@ export const ShieldAI: React.FC = () => {
         subtitle="AI-assisted security guidance via secured cloud functions. Explains findings and terminology without fabricating telemetry or altering risk scores."
         icon={<Bot className="h-5 w-5" />}
         rightSlot={
-          <button
-            type="button"
-            onClick={() => {
-              setPrivacyWarning(null);
-              setMessages([
-                {
-                  role: 'model',
-                  text: 'Conversation reset. Select a scan report or ask a cybersecurity question.',
-                  timestamp: new Date().toISOString(),
-                },
-              ]);
-            }}
-            className="h-10 px-4 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] flex items-center gap-2 cursor-pointer"
-          >
-            <Trash2 className="h-4 w-4" /> Clear Chat
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/hub'))}
+              aria-label="Go back"
+              className="h-10 px-4 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#F2F2F3] flex items-center gap-2 cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4 text-[#A8A0C8]" /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPrivacyWarning(null);
+                resetAssistantMessages(
+                  'Conversation reset. Select a scan report or ask a cybersecurity question.'
+                );
+              }}
+              className="h-10 px-4 rounded border border-[#343840] bg-[#17191D] hover:bg-[#24272D] text-xs sm:text-sm font-medium text-[#A3A6AD] hover:text-[#F2F2F3] flex items-center gap-2 cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" /> Clear Chat
+            </button>
+          </div>
         }
       />
 

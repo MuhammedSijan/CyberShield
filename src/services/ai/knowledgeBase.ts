@@ -121,6 +121,104 @@ const LOCAL_SECURITY_KB: LocalGuidanceEntry[] = [
       'Verify any `xn--` host before entering credentials.',
     ],
   },
+  {
+    id: 'mfa-2fa',
+    title: 'Multi-Factor Authentication (MFA) & Phishing Resistance',
+    keywords: [/\bmfa\b/i, /\b2fa\b/i, /\bauthenticator\b/i, /\bpasskey\b/i, /\bfido/i, /\botp\b/i, /\bsim\s*swap/i],
+    answer: `**Local Guidance — Multi-Factor Authentication Hierarchy**
+
+- **Strongest (Phishing-Resistant):** Hardware security keys (FIDO2/WebAuthn) and device passkeys bind cryptographically to the exact origin domain, blocking lookalike phishing pages even if tricked.
+- **Strong:** Authenticator apps (TOTP) or push prompts with number matching resist password dumps without relying on SMS networks.
+- **Weakest:** SMS one-time codes remain exposed to SIM-swapping, SS7 interception, and social-engineered carrier resets.`,
+    indicators: ['SMS SIM-swap exposure vs FIDO2 origin binding', 'Number-matching prevents MFA fatigue'],
+    recommendations: [
+      'Upgrade high-value email, financial, and cloud accounts from SMS 2FA to an authenticator app or passkey.',
+      'Save recovery backup codes offline outside compromised email accounts.',
+    ],
+  },
+  {
+    id: 'ransomware-malware',
+    title: 'Ransomware, Suspicious Executables & Containment',
+    keywords: [/\bransomware\b/i, /\bmalware\b/i, /\btrojan\b/i, /\bspyware\b/i, /\bvirus\b/i, /\b\.exe\b/i, /\binfected\b/i],
+    answer: `**Local Guidance — Suspicious File & Ransomware Containment**
+
+1. **Disconnect Before Cleanup:** If active infection or ransomware behavior is suspected, disconnect Wi-Fi/Ethernet immediately to halt lateral spread and data exfiltration.
+2. **Preserve Forensic Evidence:** Do not delete encrypted files or pay ransoms—check clean offline backups and official decryptor repositories (e.g., No More Ransom).
+3. **Check Hashes Locally First:** Drop suspicious downloads into CyberShield File Safety Analyzer to compute a local SHA-256 checksum and check magic bytes without uploading raw files.`,
+    indicators: ['Executable header mismatch', 'Lateral network propagation risk', 'Immutable 3-2-1 backup dependency'],
+    recommendations: [
+      'Keep offline, versioned backups isolated from daily drive mappings.',
+      'Quarantine unverified binaries and verify SHA-256 checksums before execution.',
+    ],
+  },
+  {
+    id: 'email-auth',
+    title: 'Email Authentication: SPF, DKIM & DMARC Spoofing Defense',
+    keywords: [/\bspf\b/i, /\bdkim\b/i, /\bdmarc\b/i, /\bspoof/i, /\bemail\s*header/i, /\bsender\b/i],
+    answer: `**Local Guidance — Understanding SPF, DKIM & DMARC**
+
+- **SPF:** Publishes authorized sending IP ranges for the envelope domain.
+- **DKIM:** Adds a cryptographic signature proving headers/body were signed by the sender's domain key and unaltered in transit.
+- **DMARC:** Enforces alignment between the visible \`From:\` header and SPF/DKIM results (\`p=reject\` or \`p=quarantine\`). Even authenticated bulk senders can still be compromised—inspect urgency and URLs too.`,
+    indicators: ['Visible From header vs envelope domain alignment', 'Social engineering even from compromised accounts'],
+    recommendations: [
+      'Paste suspicious email bodies into CyberShield Phishing Detector for local social-engineering checks.',
+      'Verify urgent wire, invoice, or credential requests out-of-band by phone or official portal.',
+    ],
+  },
+  {
+    id: 'web-vulnerabilities',
+    title: 'Common Web Risks: XSS, SQL Injection & Session Protection',
+    keywords: [/\bxss\b/i, /\bsqli\b/i, /\bsql\s*injection/i, /\bcsrf\b/i, /\bsession/i, /\bcookie\b/i],
+    answer: `**Local Guidance — Core Web Security Defenses**
+
+- **XSS (Cross-Site Scripting):** Untrusted input rendered as executable HTML/JS—mitigate with context-aware escaping/encoding, strict Content Security Policy (CSP), and \`HttpOnly\` session cookies.
+- **SQL Injection:** Untrusted strings concatenated into queries—mitigate strictly using parameterized queries / prepared statements and least-privilege DB roles.
+- **CSRF & Session Theft:** Use \`SameSite\` cookies, anti-CSRF tokens, and short-lived session credentials.`,
+    indicators: ['Unescaped user input execution', 'Dynamic query string concatenation'],
+    recommendations: [
+      'Always use parameterized database queries and sanitize HTML output.',
+      'Protect session cookies with Secure, HttpOnly, and SameSite attributes.',
+    ],
+  },
+  {
+    id: 'network-wifi-vpn',
+    title: 'Public Wi-Fi, VPNs & Transport Protection',
+    keywords: [/\bwifi\b/i, /\bwi-fi\b/i, /\bvpn\b/i, /\bpublic\s*network/i, /\bmitm\b/i, /\bdns\b/i, /\bhotspot\b/i],
+    answer: `**Local Guidance — Untrusted Networks & Transport Safety**
+
+- **Untrusted Wi-Fi Risk:** Open hotspots allow local attackers to run ARP/DNS spoofing or inspect unencrypted traffic.
+- **Layered Defense:** Confirm HTTPS for every login, use a reputable VPN on untrusted public networks, turn off auto-join on open SSIDs, and prefer cellular hotspot for sensitive banking tasks.`,
+    indicators: ['Unencrypted Wi-Fi eavesdropping', 'Captive portal / evil-twin SSID spoofing'],
+    recommendations: [
+      'Avoid sensitive logins on unverified public Wi-Fi without HTTPS and a trusted VPN.',
+      'Inspect captive-portal or Wi-Fi QR codes locally in QR Safety Checker before connecting.',
+    ],
+  },
+  {
+    id: 'cyber-capabilities-help',
+    title: 'CyberShield Capabilities & Assistant Scope',
+    keywords: [
+      /^(hi|hello|hey|greetings|good\s*(morning|afternoon|evening))\b/i,
+      /\bwhat\s+can\s+you\s+do\b/i,
+      /\bhelp\b/i,
+      /\bhow\s+does\s+cybershield\s+work\b/i,
+      /\bcapabilities\b/i,
+    ],
+    answer: `**Local Guidance — CyberShield Security Operations Scope**
+
+CyberShield operates on an **AI-Assisted, Not AI-Dependent** model. All seven inspection tools run deterministically in your browser even offline:
+1. **URL Safety Analyzer** & **Phishing Detector** — inspect apex domains, Punycode lookalikes, and coercion triggers.
+2. **QR Safety Checker** & **File Safety Analyzer** — decode UPI/Wi-Fi QR payloads and verify file magic bytes + SHA-256 locally.
+3. **Password Health Checker**, **Password Generator**, and **API Key & Secret Detector** — evaluate guessability and scan configs in RAM without uploading raw passwords or private keys.
+
+You can attach any eligible scan report from **Security Reports** or ask specific questions about phishing, HTTPS, MFA, PDF threats, passwords, or exposed secrets.`,
+    indicators: ['7 local deterministic detectors active', 'Raw passwords and secrets remain in browser memory'],
+    recommendations: [
+      'Open Security Hub to run a quick URL, message, QR, file, password, or secret inspection.',
+      'Attach an eligible scan in ShieldAI to review structural findings step-by-step.',
+    ],
+  },
 ];
 
 export function findLocalSecurityGuidance(question: string): LocalGuidanceEntry | null {

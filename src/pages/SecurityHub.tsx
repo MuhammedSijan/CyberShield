@@ -229,11 +229,8 @@ export const SecurityHub: React.FC = () => {
 
       {/* REFERENCE 3 TELEMETRY HUD MATRIX (CONNECTED COUNTERS + ORBITAL RING + ADVISORY) */}
       <section className="cs-panel rounded p-5 sm:p-6">
-        <div className="flex items-center justify-between border-b border-[#343840] pb-3.5 mb-6">
-          <span className="font-mono text-xs uppercase tracking-[0.16em] text-[#A3A6AD]">
-            SYS_METRICS // LOADED FIRESTORE TELEMETRY (UP TO LATEST 100)
-          </span>
-          <span className="font-mono text-[11px] text-[#747982]">
+        <div className="flex items-center justify-end mb-3">
+          <span className="font-mono text-[11px] leading-none text-[#747982]">
             {historyLoading ? 'SYNCING...' : scans.length >= 100 ? 'WINDOW: LATEST 100' : 'LIVE SYNC'}
           </span>
         </div>
