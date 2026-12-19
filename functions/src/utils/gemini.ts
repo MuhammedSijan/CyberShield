@@ -1,5 +1,13 @@
+import dns from "node:dns";
 import { GoogleGenAI } from "@google/genai";
 import { logger } from "firebase-functions";
+
+try {
+  // Prefer IPv4 on dual-stack Windows/Node environments to avoid undici IPv6 connect timeouts.
+  dns.setDefaultResultOrder("ipv4first");
+} catch {
+  // Ignore in non-Node runtimes
+}
 
 export interface AiExplanationPayload {
   available: boolean;
@@ -145,10 +153,25 @@ export async function callGeminiAI(
           break;
         }
 
+        const causeCode = String(
+          (err as { cause?: { code?: unknown } })?.cause?.code || ""
+        ).toUpperCase();
+        const lowerMsg = errMsg.toLowerCase();
+        const isTransientNetwork =
+          lowerMsg.includes("network") ||
+          lowerMsg.includes("fetch failed") ||
+          lowerMsg.includes("timeout") ||
+          lowerMsg.includes("econn") ||
+          lowerMsg.includes("socket") ||
+          causeCode.startsWith("UND_ERR_") ||
+          causeCode === "ECONNRESET" ||
+          causeCode === "ETIMEDOUT" ||
+          causeCode === "EAI_AGAIN";
+
         const isRetryable =
           err instanceof AiProviderError
             ? err.retryable
-            : status === 429 || (status !== undefined && status >= 500) || errMsg.toLowerCase().includes("network");
+            : status === 429 || (status !== undefined && status >= 500) || isTransientNetwork;
 
         logger.warn(`AI provider model=${model} attempt=${attempt + 1}/${maxRetries + 1} status=${status ?? "n/a"}: ${errMsg}`);
 

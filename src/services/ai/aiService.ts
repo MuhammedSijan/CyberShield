@@ -36,7 +36,7 @@ interface ProxyExplanationOnlyResponse {
   providerSignals?: NormalizedThreatSignal[];
 }
 
-const CALLABLE_OPTIONS = { timeout: 25_000 };
+const CALLABLE_OPTIONS = { timeout: 45_000 };
 
 const PERMANENT_FUNCTION_ERROR_CODES = new Set([
   'functions/unauthenticated',
