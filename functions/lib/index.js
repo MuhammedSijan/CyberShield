@@ -1,6 +1,16 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.analyzeUnifiedThreatProxy = exports.getProviderStatusProxy = exports.shieldAssistantProxy = exports.securityAdvisoryProxy = exports.explainPasswordProxy = exports.analyzeQrProxy = exports.analyzeFileProxy = exports.analyzePhishingProxy = exports.analyzeUrlProxy = void 0;
+const node_dns_1 = __importDefault(require("node:dns"));
+try {
+    node_dns_1.default.setDefaultResultOrder("ipv4first");
+}
+catch {
+    // Ignore in non-Node runtimes
+}
 var url_1 = require("./url");
 Object.defineProperty(exports, "analyzeUrlProxy", { enumerable: true, get: function () { return url_1.analyzeUrlProxy; } });
 var phishing_1 = require("./phishing");

@@ -70,6 +70,24 @@ function findFirebaseCli() {
   return null;
 }
 
+function waitForPort(host, port, maxWaitMs = 35_000) {
+  const startedAt = Date.now();
+  return new Promise((resolve) => {
+    const check = async () => {
+      if (await isPortListening(host, port)) {
+        resolve(true);
+        return;
+      }
+      if (Date.now() - startedAt >= maxWaitMs) {
+        resolve(false);
+        return;
+      }
+      setTimeout(check, 500);
+    };
+    void check();
+  });
+}
+
 async function main() {
   const viteArgs = process.argv.slice(2);
   const useEmulator = readEnvFlag('VITE_USE_FIREBASE_EMULATOR') === 'true';
@@ -84,6 +102,7 @@ async function main() {
       if (firebaseBin) {
         const projectId = readEnvFlag('VITE_FIREBASE_PROJECT_ID') || 'cybershield-io';
         console.log('[cybershield] Starting Firebase Functions Emulator on 127.0.0.1:5001...');
+        const existingNodeOpts = process.env.NODE_OPTIONS ? `${process.env.NODE_OPTIONS} ` : '';
         emulatorProc = spawn(
           firebaseBin,
           ['emulators:start', '--only', 'functions', '--project', projectId],
@@ -91,11 +110,22 @@ async function main() {
             cwd: ROOT,
             stdio: 'inherit',
             shell: process.platform === 'win32',
+            env: {
+              ...process.env,
+              NODE_OPTIONS: `${existingNodeOpts}--dns-result-order=ipv4first`,
+            },
           }
         );
         emulatorProc.on('error', (err) => {
           console.warn('[cybershield] Could not start Functions Emulator:', err.message);
         });
+        console.log('[cybershield] Waiting for Functions Emulator on 127.0.0.1:5001 before starting Vite...');
+        const ready = await waitForPort('127.0.0.1', 5001, 35_000);
+        if (ready) {
+          console.log('[cybershield] Functions Emulator ready on 127.0.0.1:5001.');
+        } else {
+          console.warn('[cybershield] Functions Emulator still starting; launching Vite anyway.');
+        }
       } else {
         console.warn(
           '[cybershield] Firebase CLI not found locally; run "npx firebase-tools emulators:start --only functions" in a separate terminal for live ShieldAI.'
